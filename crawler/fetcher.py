@@ -84,6 +84,18 @@ def generate_article_id(url: str) -> str:
     return f"a_{h}"
 
 
+def unescape_html(text: str, max_passes: int = 3) -> str:
+    """Decodes HTML entities until the text stops changing. Some feeds (VietnamNet) double-encode titles
+    ("&amp;apos;" -> "&apos;" -> "'"), so a single html.unescape leaves visible entities behind."""
+    text = text or ""
+    for _ in range(max_passes):
+        decoded = html.unescape(text)
+        if decoded == text:
+            break
+        text = decoded
+    return text.strip()
+
+
 def fetch_feed_items(feed_url: str, max_items: int = 15, retries: int = 3) -> List[Dict]:
     """
     Fetches and parses an RSS feed URL via requests for reliable network & headers handling.
@@ -118,7 +130,7 @@ def fetch_feed_items(feed_url: str, max_items: int = 15, retries: int = 3) -> Li
     for entry in feed.entries[:max_items]:
         link = getattr(entry, "link", None)
         raw_title = getattr(entry, "title", "").strip()
-        title = html.unescape(raw_title).strip()
+        title = unescape_html(raw_title)
         if not link or not title:
             continue
 
