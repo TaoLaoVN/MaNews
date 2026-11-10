@@ -217,7 +217,7 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * Feed chỉ hiển thị bài đầu cụm. Nếu bài đầu bị xóa trước (sau 7 ngày) hoặc nguồn của nó bị tắt, các bài còn lại của cụm không hiện.
 * Cửa sổ 12 giờ của `recent-articles` so sánh chuỗi ngày giờ khác định dạng nên ranh giới có thể rộng hơn (tới cả ngày). Chưa gây lỗi.
 * Meduza chỉ có 1 feed tổng nên mọi bài rơi vào "Thời sự".
-* Ngày 10/11/2026, `INGEST_KEY` ứng viên đã in ra terminal và nằm trong lịch sử chat; nên tạo khóa mới và đặt trực tiếp bằng `wrangler secret put`.
+* Ngày 10/11/2026, `INGEST_KEY` đã in ra terminal và nằm trong lịch sử chat. Chủ dự án quyết định **tiếp tục dùng khóa này** (11/11/2026). Nếu sau này đổi khóa: đặt bằng `wrangler secret put INGEST_KEY` (không in ra) và sửa cùng giá trị trong `/etc/manews/crawler.env` trên VPS.
 * Thay đổi Android (bài liên quan theo nhóm) còn chưa commit.
 
 ---
@@ -269,3 +269,5 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 | 10/11/2026 | Chuyển cron crawler từ GitHub Actions sang VPS |
 | 10/11/2026 | Thêm Muse (Meta) chạy song song với Gemini để giảm thời gian dịch |
 | 11/11/2026 | Tắt lịch GitHub Actions (chỉ còn chạy thủ công) |
+| 11/11/2026 | Tiếp tục dùng `INGEST_KEY` hiện tại dù đã lộ trong terminal (chủ dự án chấp nhận rủi ro) |
+| 11/11/2026 | Deploy Worker có cron xóa bài 03:17 giờ VN |
