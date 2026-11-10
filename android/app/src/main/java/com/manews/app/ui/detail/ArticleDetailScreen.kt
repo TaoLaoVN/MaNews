@@ -11,7 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.OpenInBrowser
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,7 +46,8 @@ import com.manews.app.ui.theme.*
 @Composable
 fun ArticleDetailScreen(
     viewModel: ArticleDetailViewModel,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onOpenOriginal: (String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val langMode by viewModel.langMode.collectAsState()
@@ -76,12 +77,12 @@ fun ArticleDetailScreen(
                         IconButton(onClick = {
                             val sendIntent = Intent().apply {
                                 action = Intent.ACTION_SEND
-                                putExtra(Intent.EXTRA_TEXT, "${article.title}\n${article.url}")
+                                putExtra(Intent.EXTRA_TEXT, "📰 Đọc tin bằng MaNews: tóm tắt và dịch tin trong nước & quốc tế.\n${article.url}")
                                 type = "text/plain"
                             }
                             context.startActivity(Intent.createChooser(sendIntent, "Chia sẻ bài viết"))
                         }) {
-                            Icon(Icons.Default.Share, contentDescription = "Chia sẻ")
+                            Icon(Icons.Default.IosShare, contentDescription = "Chia sẻ")
                         }
                     }
                 },
@@ -100,7 +101,7 @@ fun ArticleDetailScreen(
                 ) {
                     Box(modifier = Modifier.padding(16.dp)) {
                         Button(
-                            onClick = { ChromeCustomTabHelper.openUrl(context, article.url) },
+                            onClick = { onOpenOriginal(article.url) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp),

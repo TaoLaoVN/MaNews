@@ -42,6 +42,22 @@ class UserPreferences(context: Context) {
     private val _langMode = MutableStateFlow(loadLangMode())
     val langMode: StateFlow<ArticleLangMode> = _langMode.asStateFlow()
 
+    // Ids of opened articles, oldest first; capped so the preference never grows unbounded
+    private val readList = LinkedHashSet<String>(
+        (prefs.getString(KEY_READ_IDS, "") ?: "").split(',').filter { it.isNotBlank() }
+    )
+    private val _readIds = MutableStateFlow<Set<String>>(readList.toSet())
+    val readIds: StateFlow<Set<String>> = _readIds.asStateFlow()
+
+    fun markRead(id: String) {
+        if (id in readList && readList.last() == id) return
+        readList.remove(id)
+        readList.add(id)
+        while (readList.size > MAX_READ_IDS) readList.remove(readList.first())
+        prefs.edit().putString(KEY_READ_IDS, readList.joinToString(",")).apply()
+        _readIds.value = readList.toSet()
+    }
+
     private fun loadLangMode(): ArticleLangMode {
         val name = prefs.getString(KEY_LANG_MODE, ArticleLangMode.VI.name)
         return try {
@@ -103,5 +119,7 @@ class UserPreferences(context: Context) {
         private const val KEY_FONT_SIZE = "font_size"
         private const val KEY_IS_GRID_VIEW = "is_grid_view"
         private const val KEY_LANG_MODE = "article_lang_mode"
+        private const val KEY_READ_IDS = "read_article_ids"
+        private const val MAX_READ_IDS = 1000
     }
 }

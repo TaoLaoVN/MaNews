@@ -34,6 +34,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.manews.app.data.local.ArticleEntity
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.manews.app.data.local.AppThemeMode
+import com.manews.app.data.local.FontSizeScale
+import kotlinx.coroutines.launch
 import com.manews.app.data.local.ArticleLangMode
 import com.manews.app.data.local.UserPreferences
 import com.manews.app.data.repository.NewsScope
@@ -63,6 +74,22 @@ fun FeedScreen(
     val isGridView by preferences.isGridView.collectAsState()
     val langMode by viewModel.langMode.collectAsState()
 
+    val readIds by preferences.readIds.collectAsState()
+    val themeMode by preferences.themeMode.collectAsState()
+    val fontSize by preferences.fontSize.collectAsState()
+    val coroutineScope = rememberCoroutineScope()
+
+    // Dock hides while scrolling down (reading) and returns on scroll up or at the top
+    var dockVisible by remember { mutableStateOf(true) }
+    val dockScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -6f) dockVisible = false else if (available.y > 6f) dockVisible = true
+                return Offset.Zero
+            }
+        }
+    }
+    val dockClearance = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
 
@@ -81,6 +108,20 @@ fun FeedScreen(
             val lastVisibleItem = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             totalItems > 0 && lastVisibleItem >= totalItems - 4
         }
+    }
+
+    val atTop by remember {
+        derivedStateOf {
+            if (isGridView) gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+            else listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+        }
+    }
+
+    // Switching source or category: jump back to the newest articles
+    LaunchedEffect(uiState.selectedScope, uiState.selectedCategory) {
+        listState.scrollToItem(0)
+        gridState.scrollToItem(0)
+        dockVisible = true
     }
 
     LaunchedEffect(shouldLoadMoreList, shouldLoadMoreGrid, isGridView) {
@@ -139,47 +180,18 @@ fun FeedScreen(
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    IconButton(onClick = { viewModel.refresh() }, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Làm mới",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
                 }
             }
         },
-        bottomBar = {
-            // One-thumb navigation: scope switch + settings live at the bottom
-            NavigationBar(modifier = Modifier.height(72.dp)) {
-                val scopes = listOf(
-                    Triple(NewsScope.ALL, "Tất cả", Icons.Default.Home),
-                    Triple(NewsScope.DOMESTIC, "Trong nước", Icons.Default.LocationOn),
-                    Triple(NewsScope.INTERNATIONAL, "Quốc tế", Icons.Default.Public),
-                    Triple(NewsScope.RUSSIA, "Nga", Icons.Default.Flag)
-                )
-                scopes.forEach { (scope, label, icon) ->
-                    NavigationBarItem(
-                        selected = uiState.selectedScope == scope,
-                        onClick = { viewModel.selectScope(scope) },
-                        icon = { Icon(icon, contentDescription = label) },
-                        label = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) }
-                    )
-                }
-                NavigationBarItem(
-                    selected = false,
-                    onClick = onAboutClick,
-                    icon = { Icon(Icons.Default.Settings, contentDescription = "Cài đặt") },
-                    label = { Text("Cài đặt", maxLines = 1, style = MaterialTheme.typography.labelSmall) }
-                )
-            }
-        }
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
+      Box(modifier = Modifier.fillMaxSize().padding(paddingValues).nestedScroll(dockScrollConnection)) {
+        // Swipe down at the top of the feed to refresh
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = { viewModel.refresh() },
+            modifier = Modifier.fillMaxSize()
         ) {
+        Column(modifier = Modifier.fillMaxSize()) {
             // Category Tabs
             CategoryTabs(
                 categories = viewModel.categories,
@@ -229,7 +241,7 @@ fun FeedScreen(
                     columns = GridCells.Fixed(2),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(10.dp),
+                    contentPadding = PaddingValues(start = 10.dp, top = 10.dp, end = 10.dp, bottom = dockClearance),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -237,12 +249,17 @@ fun FeedScreen(
                         items = uiState.articles,
                         key = { it.id }
                     ) { article ->
-                        ArticleGridCard(
-                            article = article,
-                            mode = langMode,
-                            machine = uiState.machineTranslations,
-                            onClick = { onArticleClick(article.id) }
-                        )
+                        ReadFade(read = article.id in readIds) {
+                            ArticleGridCard(
+                                article = article,
+                                mode = langMode,
+                                machine = uiState.machineTranslations,
+                                onClick = {
+                                    preferences.markRead(article.id)
+                                    onArticleClick(article.id)
+                                }
+                            )
+                        }
                     }
 
                     if (uiState.isLoadingMore) {
@@ -266,19 +283,25 @@ fun FeedScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(12.dp),
+                    contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = dockClearance),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(
                         items = uiState.articles,
                         key = { it.id }
                     ) { article ->
-                        ArticleCard(
-                            article = article,
-                            mode = langMode,
-                            machine = uiState.machineTranslations,
-                            onClick = { onArticleClick(article.id) }
-                        )
+                        ReadFade(read = article.id in readIds) {
+                            ArticleCard(
+                                article = article,
+                                mode = langMode,
+                                machine = uiState.machineTranslations,
+                                isRead = article.id in readIds,
+                                onClick = {
+                                    preferences.markRead(article.id)
+                                    onArticleClick(article.id)
+                                }
+                            )
+                        }
                     }
 
                     if (uiState.isLoadingMore) {
@@ -300,6 +323,34 @@ fun FeedScreen(
                 }
             }
         }
+        }
+
+        FloatingDock(
+            visible = dockVisible || atTop,
+            scope = uiState.selectedScope,
+            onScopeSelected = { viewModel.selectScope(it) },
+            onSettingsClick = onAboutClick,
+            onScrollTop = {
+                coroutineScope.launch {
+                    if (isGridView) gridState.animateScrollToItem(0) else listState.animateScrollToItem(0)
+                }
+            },
+            onRefresh = { viewModel.refresh() },
+            isGridView = isGridView,
+            onToggleGrid = { preferences.toggleGridView() },
+            themeMode = themeMode,
+            onCycleTheme = {
+                val v = AppThemeMode.values()
+                preferences.setThemeMode(v[(themeMode.ordinal + 1) % v.size])
+            },
+            fontSize = fontSize,
+            onCycleFont = {
+                val v = FontSizeScale.values()
+                preferences.setFontSize(v[(fontSize.ordinal + 1) % v.size])
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+      }
     }
 }
 
@@ -382,7 +433,8 @@ fun ArticleCard(
     article: ArticleEntity,
     mode: ArticleLangMode,
     machine: MachineTranslations,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    isRead: Boolean = false
 ) {
     val title = article.titlePair(machine).let { if (article.isForeign()) it.shown(mode) else Shown(article.title, null) }
     val takeaways = article.takeawayPairs(machine)
@@ -390,6 +442,7 @@ fun ArticleCard(
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize()
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.elevatedCardColors(
@@ -442,10 +495,10 @@ fun ArticleCard(
                             fontWeight = FontWeight.Bold,
                             lineHeight = 22.sp
                         ),
-                        maxLines = 3,
+                        maxLines = if (isRead) 2 else 3,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (title.secondary != null) {
+                    if (title.secondary != null && !isRead) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = title.secondary,
@@ -465,14 +518,14 @@ fun ArticleCard(
                         contentDescription = "Hình ảnh bài viết",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(76.dp)
+                            .size(if (isRead) 48.dp else 76.dp)
                             .clip(RoundedCornerShape(8.dp))
                     )
                 }
             }
 
             // Quick takeaways preview
-            if (takeaways.isNotEmpty()) {
+            if (takeaways.isNotEmpty() && !isRead) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -609,4 +662,11 @@ fun ArticleGridCard(
             }
         }
     }
+}
+
+/** Subtle dim for articles the user has already opened; fades smoothly when the state changes. */
+@Composable
+private fun ReadFade(read: Boolean, content: @Composable () -> Unit) {
+    val alpha by animateFloatAsState(if (read) 0.55f else 1f, label = "readFade")
+    Box(modifier = Modifier.graphicsLayer { this.alpha = alpha }) { content() }
 }

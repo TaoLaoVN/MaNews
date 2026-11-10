@@ -6,4 +6,7 @@ sealed class Screen(val route: String) {
         fun createRoute(articleId: String): String = "article/$articleId"
     }
     data object About : Screen("about")
+    data object Web : Screen("web?url={url}") {
+        fun createRoute(url: String): String = "web?url=${android.net.Uri.encode(url)}"
+    }
 }

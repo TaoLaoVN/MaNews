@@ -28,6 +28,7 @@ import com.manews.app.ui.feed.FeedScreen
 import com.manews.app.ui.feed.FeedViewModel
 import com.manews.app.ui.navigation.Screen
 import com.manews.app.ui.theme.MaNewsTheme
+import com.manews.app.ui.web.WebViewScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,7 +98,22 @@ class MainActivity : ComponentActivity() {
                                     viewModel = detailViewModel,
                                     onBackClick = {
                                         navController.popBackStack()
+                                    },
+                                    onOpenOriginal = { url ->
+                                        navController.navigate(Screen.Web.createRoute(url))
                                     }
+                                )
+                            }
+
+                            composable(
+                                route = Screen.Web.route,
+                                arguments = listOf(
+                                    navArgument("url") { type = NavType.StringType }
+                                )
+                            ) { backStackEntry ->
+                                WebViewScreen(
+                                    url = backStackEntry.arguments?.getString("url") ?: "",
+                                    onBackClick = { navController.popBackStack() }
                                 )
                             }
 
@@ -106,6 +122,9 @@ class MainActivity : ComponentActivity() {
                                     preferences = preferences,
                                     onBackClick = {
                                         navController.popBackStack()
+                                    },
+                                    onOpenUrl = { url ->
+                                        navController.navigate(Screen.Web.createRoute(url))
                                     }
                                 )
                             }

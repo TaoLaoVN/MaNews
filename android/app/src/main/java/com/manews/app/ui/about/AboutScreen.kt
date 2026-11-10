@@ -15,9 +15,17 @@ import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -28,7 +36,6 @@ import androidx.compose.ui.unit.sp
 import com.manews.app.data.local.AppThemeMode
 import com.manews.app.data.local.FontSizeScale
 import com.manews.app.data.local.UserPreferences
-import com.manews.app.ui.common.ChromeCustomTabHelper
 import com.manews.app.ui.theme.RedPrimary
 import com.manews.app.ui.theme.TextSecondary
 
@@ -36,7 +43,8 @@ import com.manews.app.ui.theme.TextSecondary
 @Composable
 fun AboutScreen(
     preferences: UserPreferences,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onOpenUrl: (String) -> Unit
 ) {
     val context = LocalContext.current
     val contactEmail = "mahung09.12@gmail.com"
@@ -80,7 +88,7 @@ fun AboutScreen(
                 )
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
@@ -94,7 +102,8 @@ fun AboutScreen(
                     Text(
                         text = "Ứng dụng đọc tin thông minh • Tóm tắt 30 giây",
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            color = TextSecondary
+                            color = TextSecondary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     )
                     Spacer(modifier = Modifier.height(4.dp))
@@ -132,72 +141,30 @@ fun AboutScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Theme
-                    Text(
-                        text = "Giao diện (Theme)",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface
+                    SettingChoiceRow(
+                        label = "Giao diện",
+                        options = AppThemeMode.entries.map { it to it.shortTitle() },
+                        selected = currentTheme,
+                        onSelect = { preferences.setThemeMode(it) }
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AppThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = currentTheme == mode,
-                                onClick = { preferences.setThemeMode(mode) },
-                                label = { Text(mode.title, style = MaterialTheme.typography.bodySmall) }
-                            )
-                        }
-                    }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                    // Font Size
-                    Text(
-                        text = "Cỡ chữ",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface
+                    SettingChoiceRow(
+                        label = "Cỡ chữ",
+                        options = FontSizeScale.entries.map { it to it.title },
+                        selected = currentFontSize,
+                        onSelect = { preferences.setFontSize(it) }
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FontSizeScale.entries.forEach { scale ->
-                            FilterChip(
-                                selected = currentFontSize == scale,
-                                onClick = { preferences.setFontSize(scale) },
-                                label = { Text(scale.title, style = MaterialTheme.typography.bodySmall) }
-                            )
-                        }
-                    }
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
 
-                    // Layout Mode
-                    Text(
-                        text = "Bố cục danh sách tin",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.onSurface
+                    SettingChoiceRow(
+                        label = "Bố cục danh sách tin",
+                        options = listOf(false to "Danh sách", true to "Lưới 2 cột"),
+                        selected = isGridView,
+                        onSelect = { preferences.setGridView(it) }
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = !isGridView,
-                            onClick = { preferences.setGridView(false) },
-                            label = { Text("Danh sách (List)") }
-                        )
-                        FilterChip(
-                            selected = isGridView,
-                            onClick = { preferences.setGridView(true) },
-                            label = { Text("Lưới 2 cột (Grid)") }
-                        )
-                    }
                 }
             }
 
@@ -226,28 +193,8 @@ fun AboutScreen(
             )
 
             // Privacy Policy
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                )
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Policy,
-                            contentDescription = null,
-                            tint = RedPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Chính sách quyền riêng tư",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
+            ExpandableCard(icon = Icons.Default.Policy, title = "Chính sách quyền riêng tư") {
+                Column {
                     Text(
                         text = "MaNews cam kết không thu thập dữ liệu cá nhân, không theo dõi vị trí hay yêu cầu tạo tài khoản người dùng.",
                         style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
@@ -256,10 +203,7 @@ fun AboutScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     OutlinedButton(
                         onClick = {
-                            ChromeCustomTabHelper.openUrl(
-                                context,
-                                "https://manews-api.mahung09-12.workers.dev/privacy"
-                            )
+                            onOpenUrl("https://manews-api.mahung09-12.workers.dev/privacy")
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp)
@@ -270,28 +214,8 @@ fun AboutScreen(
             }
 
             // Contact
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                )
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Email,
-                            contentDescription = null,
-                            tint = RedPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Liên hệ & Khiếu nại",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
+            ExpandableCard(icon = Icons.Default.Email, title = "Liên hệ & Khiếu nại") {
+                Column {
                     Text(
                         text = "Email: $contactEmail",
                         style = MaterialTheme.typography.bodyMedium
@@ -319,12 +243,65 @@ fun AboutScreen(
     }
 }
 
+private fun AppThemeMode.shortTitle(): String = when (this) {
+    AppThemeMode.SYSTEM -> "Hệ thống"
+    AppThemeMode.LIGHT -> "Sáng"
+    AppThemeMode.DARK -> "Tối"
+}
+
+/** A labelled single-choice row: equal-width segments that never overflow or wrap on narrow screens. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> SettingChoiceRow(
+    label: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, (value, title) ->
+                SegmentedButton(
+                    selected = value == selected,
+                    onClick = { onSelect(value) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                    icon = {},
+                    label = { Text(title, maxLines = 1, style = MaterialTheme.typography.labelLarge) }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun AboutSectionCard(
     icon: ImageVector,
     title: String,
     content: String
 ) {
+    ExpandableCard(icon = icon, title = title) {
+        Text(
+            text = content,
+            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+/** One-line card (icon + title + chevron); tap to expand the body. */
+@Composable
+private fun ExpandableCard(
+    icon: ImageVector,
+    title: String,
+    body: @Composable () -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -332,8 +309,14 @@ private fun AboutSectionCard(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
         )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.animateContentSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
@@ -343,15 +326,22 @@ private fun AboutSectionCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Thu gọn" else "Mở rộng",
+                    tint = TextSecondary
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = content,
-                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            if (expanded) {
+                Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                    body()
+                }
+            }
         }
     }
 }
