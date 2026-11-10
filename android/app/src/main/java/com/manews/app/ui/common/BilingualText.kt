@@ -34,10 +34,17 @@ fun TextPair.shown(mode: ArticleLangMode): Shown = when (mode) {
     ArticleLangMode.BILINGUAL -> Shown(en, vi?.takeIf { it != en })
 }
 
-fun ArticleEntity.isEnglish(): Boolean = lang == "en"
+/** Non-Vietnamese article (English or Russian): shown with the original | VI | bilingual switch. */
+fun ArticleEntity.isForeign(): Boolean = lang == "en" || lang == "ru"
+
+/** Label of the "original language" mode in the switch. */
+fun langModeOriginalLabel(lang: String?): String = if (lang == "ru") "RU" else "EN"
+
+/** Name of the original language, used in notes ("Tạm hiển thị tiếng Nga"). */
+fun langDisplayName(lang: String?): String = if (lang == "ru") "tiếng Nga" else "tiếng Anh"
 
 /** The server (Gemini) already provided the Vietnamese version: title holds VI, titleOriginal holds EN. */
-fun ArticleEntity.hasGeminiTranslation(): Boolean = isEnglish() && !titleOriginal.isNullOrBlank()
+fun ArticleEntity.hasGeminiTranslation(): Boolean = isForeign() && !titleOriginal.isNullOrBlank()
 
 fun ArticleEntity.titlePair(machine: MachineTranslations): TextPair =
     if (hasGeminiTranslation()) TextPair(en = titleOriginal!!, vi = title)
@@ -56,7 +63,7 @@ fun HighlightEntity.pair(article: ArticleEntity, machine: MachineTranslations): 
 
 /** English texts that still need an on-device translation (nothing for Vietnamese or Gemini-translated articles). */
 fun ArticleEntity.textsNeedingMachineTranslation(includeAllTakeaways: Boolean): List<String> {
-    if (!isEnglish() || hasGeminiTranslation()) return emptyList()
+    if (!isForeign() || hasGeminiTranslation()) return emptyList()
     return listOf(title) + if (includeAllTakeaways) takeaways else takeaways.take(2)
 }
 
@@ -66,7 +73,8 @@ fun ArticleEntity.textsNeedingMachineTranslation(includeAllTakeaways: Boolean): 
 fun LangModeSwitch(
     mode: ArticleLangMode,
     onModeSelected: (ArticleLangMode) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    originalLabel: String = "EN"
 ) {
     val modes = ArticleLangMode.entries
     Row(
@@ -81,7 +89,7 @@ fun LangModeSwitch(
                     selected = item == mode,
                     onClick = { onModeSelected(item) },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                    label = { Text(item.title) }
+                    label = { Text(if (item == ArticleLangMode.EN) originalLabel else item.title) }
                 )
             }
         }

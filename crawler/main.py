@@ -41,7 +41,7 @@ def run_pipeline() -> int:
             if src_lang == "vi":
                 print(f"[Pipeline FATAL] Source {src_info['name']} returned ZERO articles across all feeds!")
                 raise RuntimeError(f"Source {src_info['name']} returned ZERO articles across all feeds")
-            # An international source being down must not block Vietnamese ingestion
+            # An international/Russian source being down must not block Vietnamese ingestion
             print(f"[Pipeline WARN] Source {src_info['name']} returned ZERO articles; skipping.")
 
     print(f"[Pipeline] Found {len(raw_feed_items)} total candidates across all feeds.")

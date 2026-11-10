@@ -37,7 +37,9 @@ import com.manews.app.ui.common.LangModeSwitch
 import com.manews.app.ui.common.MachineTranslations
 import com.manews.app.ui.common.RelativeTimeFormatter
 import com.manews.app.ui.common.Shown
-import com.manews.app.ui.common.isEnglish
+import com.manews.app.ui.common.isForeign
+import com.manews.app.ui.common.langDisplayName
+import com.manews.app.ui.common.langModeOriginalLabel
 import com.manews.app.ui.common.shown
 import com.manews.app.ui.common.takeawayPairs
 import com.manews.app.ui.common.titlePair
@@ -165,15 +167,17 @@ fun FeedScreen(
                 onScopeSelected = { viewModel.selectScope(it) }
             )
 
-            // International news: fast EN | VI | bilingual switch
-            if (uiState.selectedScope == NewsScope.INTERNATIONAL) {
+            // International / Russian news: fast original | VI | bilingual switch
+            if (uiState.selectedScope == NewsScope.INTERNATIONAL || uiState.selectedScope == NewsScope.RUSSIA) {
+                val scopeLang = uiState.selectedScope.lang
                 LangModeSwitch(
                     mode = langMode,
-                    onModeSelected = { viewModel.setLangMode(it) }
+                    onModeSelected = { viewModel.setLangMode(it) },
+                    originalLabel = langModeOriginalLabel(scopeLang)
                 )
                 if (langMode != ArticleLangMode.EN && uiState.machineTranslationUnavailable) {
                     Text(
-                        text = "Chưa tải được gói dịch trên máy (cần mạng ở lần đầu). Tạm hiển thị tiếng Anh.",
+                        text = "Chưa tải được gói dịch trên máy (cần mạng ở lần đầu). Tạm hiển thị ${langDisplayName(scopeLang)}.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
@@ -342,6 +346,11 @@ fun ScopeFilterBar(
             onClick = { onScopeSelected(NewsScope.INTERNATIONAL) },
             label = { Text("Quốc tế") }
         )
+        FilterChip(
+            selected = selectedScope == NewsScope.RUSSIA,
+            onClick = { onScopeSelected(NewsScope.RUSSIA) },
+            label = { Text("Nga") }
+        )
     }
 }
 
@@ -352,9 +361,9 @@ fun ArticleCard(
     machine: MachineTranslations,
     onClick: () -> Unit
 ) {
-    val title = article.titlePair(machine).let { if (article.isEnglish()) it.shown(mode) else Shown(article.title, null) }
+    val title = article.titlePair(machine).let { if (article.isForeign()) it.shown(mode) else Shown(article.title, null) }
     val takeaways = article.takeawayPairs(machine)
-        .map { if (article.isEnglish()) it.shown(mode).primary else it.en }
+        .map { if (article.isForeign()) it.shown(mode).primary else it.en }
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -481,9 +490,9 @@ fun ArticleGridCard(
     machine: MachineTranslations,
     onClick: () -> Unit
 ) {
-    val title = article.titlePair(machine).let { if (article.isEnglish()) it.shown(mode) else Shown(article.title, null) }
+    val title = article.titlePair(machine).let { if (article.isForeign()) it.shown(mode) else Shown(article.title, null) }
     val firstTakeaway = article.takeawayPairs(machine).firstOrNull()
-        ?.let { if (article.isEnglish()) it.shown(mode).primary else it.en }
+        ?.let { if (article.isForeign()) it.shown(mode).primary else it.en }
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()

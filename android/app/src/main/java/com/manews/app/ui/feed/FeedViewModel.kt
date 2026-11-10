@@ -87,20 +87,29 @@ class FeedViewModel(
     private fun requestMachineTranslation() {
         if (preferences.langMode.value == ArticleLangMode.EN) return
         val state = _uiState.value
-        val needed = state.articles
+        // Texts to translate, grouped by source language (English / Russian)
+        val neededByLang = state.articles
             .take(MAX_TRANSLATED_ARTICLES)
-            .flatMap { it.textsNeedingMachineTranslation(includeAllTakeaways = false) }
-            .map { it.trim() }
-            .distinct()
-            .filter { it !in state.machineTranslations }
-        if (needed.isEmpty()) return
+            .groupBy { it.lang }
+            .mapValues { (_, list) ->
+                list.flatMap { it.textsNeedingMachineTranslation(includeAllTakeaways = false) }
+                    .map { it.trim() }
+                    .distinct()
+                    .filter { it !in state.machineTranslations }
+            }
+            .filterValues { it.isNotEmpty() }
+        if (neededByLang.isEmpty()) return
 
         translateJob?.cancel()
         translateJob = viewModelScope.launch {
-            val ok = repository.machineTranslate(needed) { original, vietnamese ->
-                _uiState.update { it.copy(machineTranslations = it.machineTranslations + (original to vietnamese)) }
+            var allOk = true
+            for ((lang, needed) in neededByLang) {
+                val ok = repository.machineTranslate(needed, lang) { original, vietnamese ->
+                    _uiState.update { it.copy(machineTranslations = it.machineTranslations + (original to vietnamese)) }
+                }
+                if (!ok) allOk = false
             }
-            _uiState.update { it.copy(machineTranslationUnavailable = !ok) }
+            _uiState.update { it.copy(machineTranslationUnavailable = !allOk) }
         }
     }
 

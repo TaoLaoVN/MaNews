@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS gemini_usage (
     exhausted INTEGER NOT NULL DEFAULT 0
 );
 
--- Second English source.
+-- New foreign-language sources (must exist before the crawler ingests their articles:
+-- the ingest endpoint rejects a whole batch that contains an unknown source_id).
 INSERT OR IGNORE INTO sources (id, name, url, rss_url, lang, is_active) VALUES
-    ('bbc', 'BBC News', 'https://www.bbc.com/news', 'https://feeds.bbci.co.uk/news/world/rss.xml', 'en', 1);
+    ('bbc', 'BBC News', 'https://www.bbc.com/news', 'https://feeds.bbci.co.uk/news/world/rss.xml', 'en', 1),
+    ('meduza', 'Meduza', 'https://meduza.io', 'https://meduza.io/rss/all', 'ru', 1),
+    ('lenta', 'Lenta.ru', 'https://lenta.ru', 'https://lenta.ru/rss/news', 'ru', 1);

@@ -8,7 +8,7 @@ import com.manews.app.data.local.ArticleWithHighlights
 import com.manews.app.data.local.UserPreferences
 import com.manews.app.data.repository.NewsRepository
 import com.manews.app.ui.common.hasGeminiTranslation
-import com.manews.app.ui.common.isEnglish
+import com.manews.app.ui.common.isForeign
 import com.manews.app.ui.common.textsNeedingMachineTranslation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,14 +77,14 @@ class ArticleDetailViewModel(
     /** True while the Vietnamese shown comes from the on-device translator rather than Gemini. */
     fun usesMachineTranslation(): Boolean {
         val article = _uiState.value.articleWithHighlights?.article ?: return false
-        return article.isEnglish() && !article.hasGeminiTranslation()
+        return article.isForeign() && !article.hasGeminiTranslation()
     }
 
     private fun requestMachineTranslation() {
         if (preferences.langMode.value == ArticleLangMode.EN) return
         val data = _uiState.value.articleWithHighlights ?: return
         val article = data.article
-        if (!article.isEnglish() || article.hasGeminiTranslation()) return
+        if (!article.isForeign() || article.hasGeminiTranslation()) return
 
         val needed = (article.textsNeedingMachineTranslation(includeAllTakeaways = true) + data.highlights.map { it.text })
             .map { it.trim() }
@@ -94,7 +94,7 @@ class ArticleDetailViewModel(
 
         translateJob?.cancel()
         translateJob = viewModelScope.launch {
-            val ok = repository.machineTranslate(needed) { original, vietnamese ->
+            val ok = repository.machineTranslate(needed, article.lang) { original, vietnamese ->
                 _uiState.update { it.copy(machineTranslations = it.machineTranslations + (original to vietnamese)) }
             }
             _uiState.update { it.copy(machineTranslationUnavailable = !ok) }

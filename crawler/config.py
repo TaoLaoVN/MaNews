@@ -82,8 +82,35 @@ SOURCES = {
             "the-thao": "https://feeds.bbci.co.uk/sport/rss.xml",
             "suc-khoe": "https://feeds.bbci.co.uk/news/health/rss.xml",
         }
+    },
+    # Russian-language sources ("Nga" section). Handled like international news: ingested untranslated,
+    # then upgraded to Vietnamese by the Gemini translation phase.
+    "meduza": {
+        "id": "meduza",
+        "name": "Meduza",
+        "lang": "ru",
+        "feeds": {
+            # Meduza only publishes one combined feed, so everything lands in "Thời sự".
+            "thoi-su": "https://meduza.io/rss/all",
+        }
+    },
+    "lenta": {
+        "id": "lenta",
+        "name": "Lenta.ru",
+        "lang": "ru",
+        "feeds": {
+            "thoi-su": "https://lenta.ru/rss/news/russia",
+            "the-gioi": "https://lenta.ru/rss/news/world",
+            "kinh-te": "https://lenta.ru/rss/news/economics",
+            "cong-nghe": "https://lenta.ru/rss/news/science",
+            "the-thao": "https://lenta.ru/rss/news/sport",
+            "giai-tri": "https://lenta.ru/rss/news/culture",
+        }
     }
 }
+
+# Languages that are translated to Vietnamese (everything except Vietnamese itself).
+FOREIGN_LANGS = {"en": "English", "ru": "Russian"}
 
 # Crawler runtime settings
 BATCH_SIZE = 20

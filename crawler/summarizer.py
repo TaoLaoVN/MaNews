@@ -238,8 +238,10 @@ RE_EN_LACK_OF_CONTEXT = re.compile(
 )
 
 
-def split_sentences_en(text: str, title: Optional[str] = None) -> List[str]:
-    """Splits English text into clean sentences (balanced quotes, valid start/end, no boilerplate/title)."""
+def split_sentences_en(text: str, title: Optional[str] = None, boilerplate=None) -> List[str]:
+    """Splits English (or Russian, via [boilerplate]) text into clean sentences
+    (balanced quotes, valid start/end, no boilerplate/title)."""
+    boilerplate = boilerplate or RE_EN_BOILERPLATE
     if not text:
         return []
 
@@ -271,7 +273,7 @@ def split_sentences_en(text: str, title: Optional[str] = None) -> List[str]:
             continue
         if not is_quote_balanced(s_clean) or len(s_clean) < 25:
             continue
-        if RE_EN_BOILERPLATE.search(s_clean):
+        if boilerplate.search(s_clean):
             continue
         norm_s = re.sub(r'[^\w\s]', '', s_clean.lower()).strip()
         if not norm_s or norm_s in seen:
@@ -284,9 +286,42 @@ def split_sentences_en(text: str, title: Optional[str] = None) -> List[str]:
     return cleaned
 
 
+RU_STOPWORDS = {
+    "и", "в", "во", "не", "что", "он", "на", "я", "с", "со", "как", "а", "то", "все", "она",
+    "так", "его", "но", "да", "ты", "к", "у", "же", "вы", "за", "бы", "по", "только", "ее",
+    "мне", "было", "вот", "от", "меня", "еще", "нет", "о", "из", "ему", "теперь", "когда",
+    "даже", "ну", "вдруг", "ли", "если", "уже", "или", "ни", "быть", "был", "него", "до",
+    "вас", "нибудь", "опять", "уж", "вам", "ведь", "там", "потом", "себя", "ничего", "ей",
+    "может", "они", "тут", "где", "есть", "надо", "ней", "для", "мы", "тебя", "их", "чем",
+    "была", "сам", "чтоб", "без", "будто", "чего", "раз", "тоже", "себе", "под", "будет",
+    "это", "этот", "эта", "эти", "также", "который", "которая", "которые", "при", "об",
+    "после", "между", "перед", "через", "над", "более", "очень", "были", "были", "своей",
+}
+
+RU_BOILERPLATE = re.compile(
+    r'(Подписывайтесь|Читайте также|Читайте нас|Подпишитесь|Фото:|Источник:|Все права защищены|'
+    r'Meduza|Lenta\.ru|Смотрите также|Присоединяйтесь)',
+    re.IGNORECASE
+)
+
+RU_METRIC = re.compile(
+    r'(\b\d+([.,]\d+)?\s*(%|процент\w*|руб\w*|долл\w*|евро|млн|млрд|трлн|тыс\w*|км|кг|тонн\w*)(?!\w))',
+    re.IGNORECASE
+)
+
+RU_QUOTE = re.compile(
+    r'([«“"][^»”"]{8,}[»”"])|(\b(заявил\w*|сообщил\w*|отметил\w*|подчеркнул\w*|рассказал\w*|по словам|по данным)\b)',
+    re.IGNORECASE
+)
+
+RU_LACK_OF_CONTEXT = re.compile(
+    r'^(Однако|При этом|Также|Кроме того|Ранее|Тем временем|Он |Она |Они |Это |Эти |Тот |Та )'
+)
+
+
 def tokenize_syllables(sentence: str, lang: str = "vi") -> List[str]:
     """Tokenizes sentence into lowercase words, excluding stopwords and standalone digits."""
-    stop = EN_STOPWORDS if lang == "en" else VI_STOPWORDS
+    stop = EN_STOPWORDS if lang == "en" else RU_STOPWORDS if lang == "ru" else VI_STOPWORDS
     words = re.findall(r'\b[\p{L}\p{N}_]+\b', sentence.lower())
     return [w for w in words if w not in stop and not w.isdigit()]
 
@@ -315,12 +350,16 @@ def extract_takeaways_and_highlights(
     - Lead takeaway: 1st valid sentence without context transition ("Tuy nhiên", "Trước đó"...).
     - Highlights: NEXT top sentences (strictly disjoint from takeaways).
     """
-    is_en = lang == "en"
-    sentences = split_sentences_en(text, title=title) if is_en else split_sentences_vi(text, title=title)
+    if lang == "ru":
+        sentences = split_sentences_en(text, title=title, boilerplate=RU_BOILERPLATE)
+        re_metric, re_quote, re_context = RU_METRIC, RU_QUOTE, RU_LACK_OF_CONTEXT
+    elif lang == "en":
+        sentences = split_sentences_en(text, title=title)
+        re_metric, re_quote, re_context = RE_EN_METRIC, RE_EN_QUOTE, RE_EN_LACK_OF_CONTEXT
+    else:
+        sentences = split_sentences_vi(text, title=title)
+        re_metric, re_quote, re_context = RE_METRIC, RE_QUOTE, RE_LACK_OF_CONTEXT
     total_n = len(sentences)
-    re_metric = RE_EN_METRIC if is_en else RE_METRIC
-    re_quote = RE_EN_QUOTE if is_en else RE_QUOTE
-    re_context = RE_EN_LACK_OF_CONTEXT if is_en else RE_LACK_OF_CONTEXT
 
     # Strictly floor: total sentences shown <= 25% of article
     allowed_total = min(max_total_sentences, int(math.floor(total_n * max_ratio)))

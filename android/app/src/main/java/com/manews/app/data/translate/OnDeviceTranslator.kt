@@ -10,44 +10,52 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 
 /**
- * Free, offline English -> Vietnamese translation (ML Kit). The ~30 MB language pack is downloaded
- * once on first use; until then (or if the download fails) every call returns null and the UI keeps English.
+ * Free, offline English/Russian -> Vietnamese translation (ML Kit). Each language pack (~30 MB) is downloaded
+ * once on first use; until then (or if the download fails) every call returns null and the UI keeps the original.
  */
 class OnDeviceTranslator {
 
-    private val translator: Translator by lazy {
-        Translation.getClient(
-            TranslatorOptions.Builder()
-                .setSourceLanguage(TranslateLanguage.ENGLISH)
-                .setTargetLanguage(TranslateLanguage.VIETNAMESE)
-                .build()
-        )
+    private val translators = mutableMapOf<String, Translator>()
+    private val ready = mutableSetOf<String>()
+    private val modelLock = Mutex()
+
+    private fun sourceFor(lang: String): String = when (lang) {
+        "ru" -> TranslateLanguage.RUSSIAN
+        else -> TranslateLanguage.ENGLISH
     }
 
-    private val modelLock = Mutex()
-    @Volatile private var modelReady = false
+    private fun translatorFor(lang: String): Translator = synchronized(translators) {
+        translators.getOrPut(lang) {
+            Translation.getClient(
+                TranslatorOptions.Builder()
+                    .setSourceLanguage(sourceFor(lang))
+                    .setTargetLanguage(TranslateLanguage.VIETNAMESE)
+                    .build()
+            )
+        }
+    }
 
     /** True when the language pack is on the device (downloading it first if needed). */
-    suspend fun ensureModel(): Boolean {
-        if (modelReady) return true
+    suspend fun ensureModel(lang: String): Boolean {
+        if (synchronized(ready) { lang in ready }) return true
         return modelLock.withLock {
-            if (modelReady) return@withLock true
+            if (synchronized(ready) { lang in ready }) return@withLock true
             try {
-                translator.downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
-                modelReady = true
+                translatorFor(lang).downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
+                synchronized(ready) { ready.add(lang) }
+                true
             } catch (_: Exception) {
-                modelReady = false
+                false
             }
-            modelReady
         }
     }
 
     /** Translated text, or null when the model is unavailable or translation failed. */
-    suspend fun translate(text: String): String? {
+    suspend fun translate(text: String, lang: String): String? {
         if (text.isBlank()) return null
-        if (!ensureModel()) return null
+        if (!ensureModel(lang)) return null
         return try {
-            translator.translate(text).await().takeIf { it.isNotBlank() }
+            translatorFor(lang).translate(text).await().takeIf { it.isNotBlank() }
         } catch (_: Exception) {
             null
         }

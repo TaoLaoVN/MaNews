@@ -17,13 +17,15 @@ import java.util.concurrent.TimeUnit
 enum class NewsScope {
     ALL,
     DOMESTIC,      // lang == "vi"
-    INTERNATIONAL; // lang == "en" (shown in English / Vietnamese / bilingual, see ArticleLangMode)
+    INTERNATIONAL, // lang == "en" (shown in English / Vietnamese / bilingual, see ArticleLangMode)
+    RUSSIA;        // lang == "ru" (same behaviour as INTERNATIONAL, original language is Russian)
 
     /** Language filter sent to the API / local cache. */
     val lang: String? get() = when (this) {
         ALL -> null
         DOMESTIC -> "vi"
         INTERNATIONAL -> "en"
+        RUSSIA -> "ru"
     }
 }
 
@@ -100,7 +102,7 @@ class NewsRepository(
 
         // An English article cached without a complete Gemini translation is re-fetched: the server may
         // have translated it since, and that version must replace the cached one.
-        val awaitingGemini = cached != null && cached.article.lang == "en" && !cached.isFullyTranslated()
+        val awaitingGemini = cached != null && (cached.article.lang == "en" || cached.article.lang == "ru") && !cached.isFullyTranslated()
         if (cached != null && cached.highlights.isNotEmpty() && !awaitingGemini) {
             return Result.success(cached)
         }
@@ -133,7 +135,11 @@ class NewsRepository(
      * On-device EN -> VI translation with a persistent cache. [onEach] is called for each text as soon as its
      * translation is known (cache hits first). Returns false if the ML Kit language pack is unavailable.
      */
-    suspend fun machineTranslate(texts: List<String>, onEach: (original: String, vietnamese: String) -> Unit): Boolean {
+    suspend fun machineTranslate(
+        texts: List<String>,
+        lang: String,
+        onEach: (original: String, vietnamese: String) -> Unit
+    ): Boolean {
         val distinct = texts.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (distinct.isEmpty()) return true
 
@@ -148,7 +154,7 @@ class NewsRepository(
         }
 
         for (text in missing) {
-            val translated = onDeviceTranslator.translate(text) ?: return false
+            val translated = onDeviceTranslator.translate(text, lang) ?: return false
             translationDao.insert(TranslationEntity(key = sha256(text), text = translated))
             onEach(text, translated)
         }

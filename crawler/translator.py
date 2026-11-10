@@ -24,7 +24,8 @@ import ingest
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 SYSTEM_PROMPT = (
-    "You are a professional English-to-Vietnamese news translator. "
+    "You are a professional news translator into Vietnamese. The source language is English or Russian "
+    "(each article has a \"lang\" field: \"en\" or \"ru\"). "
     "You receive a JSON array of articles. Translate every string into natural, accurate Vietnamese "
     "suitable for a news app. Keep names of people, companies and products, numbers, currencies and quotation "
     "marks exactly as they are; do not add, drop, merge or reorder items. "
@@ -132,7 +133,7 @@ def validate_translation(src: Dict, tr: Dict) -> bool:
 
 def _call_gemini(articles: List[Dict], guard: QuotaGuard) -> Optional[List[Dict]]:
     payload = [
-        {"id": a["id"], "title": a["title"], "takeaways": a["takeaways"],
+        {"id": a["id"], "lang": a.get("lang") or "en", "title": a["title"], "takeaways": a["takeaways"],
          "highlights": [h["text"] for h in a["highlights"]]}
         for a in articles
     ]
@@ -196,7 +197,7 @@ def _make_batches(articles: List[Dict]) -> List[List[Dict]]:
 
 
 def to_ingest_dto(src: Dict, tr: Dict) -> Dict:
-    """Vietnamese in the main fields, English originals kept in *_original."""
+    """Vietnamese in the main fields, originals (English or Russian) kept in *_original."""
     return {
         "id": src["id"],
         "url": src["url"],
@@ -205,7 +206,7 @@ def to_ingest_dto(src: Dict, tr: Dict) -> Dict:
         "title": tr["title"].strip(),
         "title_original": src["title"],
         "thumbnail": src.get("thumbnail"),
-        "lang": "en",
+        "lang": src.get("lang") or "en",
         "published_at": src["published_at"],
         "takeaways": [t.strip() for t in tr["takeaways"]],
         "takeaways_original": src["takeaways"],
@@ -228,7 +229,8 @@ def run_translation_phase(api_url: str = cfg.WORKER_API_URL, key: str = cfg.INGE
         return 0
 
     pending = ingest.fetch_pending_translation(guard.run_budget * max(1, cfg.GEMINI_BATCH_ARTICLES), api_url, key)
-    pending = [a for a in pending if a.get("takeaways") and a.get("highlights")]
+    # Short news briefs (common for Russian wires) have takeaways but no highlights; they are still translated.
+    pending = [a for a in pending if a.get("takeaways")]
     if not pending:
         print("[Translate] Nothing pending.")
         return 0

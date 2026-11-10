@@ -178,8 +178,8 @@ export default {
         return jsonResponse(responseData);
       }
 
-      // 2b. English articles still waiting for a Gemini translation (Internal, protected).
-      // Untranslated English article == lang 'en' with no title_original (title/takeaways/highlights are English).
+      // 2b. English/Russian articles still waiting for a Gemini translation (Internal, protected).
+      // Untranslated foreign article == lang 'en'|'ru' with no title_original (text is still in the source language).
       if (path === '/internal/pending-translation' && request.method === 'GET') {
         if (!isAuthorized(request, env)) {
           return jsonResponse({ error: 'Unauthorized: Invalid or missing X-Ingest-Key' }, 401);
@@ -191,7 +191,7 @@ export default {
                   a.published_at, a.takeaways
            FROM articles a
            JOIN sources s ON a.source_id = s.id
-           WHERE a.lang = 'en' AND a.title_original IS NULL AND s.is_active = 1
+           WHERE a.lang IN ('en', 'ru') AND a.title_original IS NULL AND s.is_active = 1
              AND a.takeaways != '[]' AND a.takeaways != ''
            ORDER BY a.published_at DESC
            LIMIT ?`

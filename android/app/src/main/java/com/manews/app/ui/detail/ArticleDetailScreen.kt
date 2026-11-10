@@ -30,10 +30,12 @@ import com.manews.app.data.local.ArticleLangMode
 import com.manews.app.data.local.HighlightEntity
 import com.manews.app.ui.common.ChromeCustomTabHelper
 import com.manews.app.ui.common.LangModeSwitch
+import com.manews.app.ui.common.langDisplayName
+import com.manews.app.ui.common.langModeOriginalLabel
 import com.manews.app.ui.common.RelativeTimeFormatter
 import com.manews.app.ui.common.Shown
 import com.manews.app.ui.common.hasGeminiTranslation
-import com.manews.app.ui.common.isEnglish
+import com.manews.app.ui.common.isForeign
 import com.manews.app.ui.common.pair
 import com.manews.app.ui.common.shown
 import com.manews.app.ui.common.takeawayPairs
@@ -133,7 +135,7 @@ fun ArticleDetailScreen(
                 )
             }
         } else {
-            val isEnglish = article.isEnglish()
+            val isEnglish = article.isForeign()
             val machine = uiState.machineTranslations
             val titleShown = if (isEnglish) article.titlePair(machine).shown(langMode) else Shown(article.title, null)
             val takeawayShown = article.takeawayPairs(machine).map {
@@ -204,13 +206,14 @@ fun ArticleDetailScreen(
                             LangModeSwitch(
                                 mode = langMode,
                                 onModeSelected = { viewModel.setLangMode(it) },
-                                modifier = Modifier.padding(horizontal = 0.dp)
+                                modifier = Modifier.padding(horizontal = 0.dp),
+                                originalLabel = langModeOriginalLabel(article.lang)
                             )
                             if (langMode != ArticleLangMode.EN) {
                                 val note = when {
                                     article.hasGeminiTranslation() -> null
                                     uiState.machineTranslationUnavailable ->
-                                        "Chưa tải được gói dịch trên máy (cần mạng ở lần đầu). Tạm hiển thị tiếng Anh."
+                                        "Chưa tải được gói dịch trên máy (cần mạng ở lần đầu). Tạm hiển thị ${langDisplayName(article.lang)}."
                                     else ->
                                         "Bản dịch tự động trên máy, sẽ được thay bằng bản dịch chất lượng cao khi sẵn sàng."
                                 }
