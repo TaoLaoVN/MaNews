@@ -71,4 +71,6 @@ export interface FeedResponse {
 export interface Env {
   DB: D1Database;
   INGEST_KEY: string;
+  /** Days an article is kept before the nightly purge deletes it (default 7). */
+  RETENTION_DAYS?: string;
 }

@@ -12,5 +12,7 @@
       "database_name": "manews-db",
       "database_id": "df902a22-8f2d-404a-9581-f6f717d75a40"
     }
-  ]
+  ],
+  "triggers": { "crons": ["17 20 * * *"] },
+  "vars": { "RETENTION_DAYS": "7" }
 }

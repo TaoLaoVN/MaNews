@@ -42,7 +42,47 @@ function isAuthorized(request: Request, env: Env): boolean {
   return !!env.INGEST_KEY && !!authKey && authKey === env.INGEST_KEY;
 }
 
+// ---- Retention: articles older than RETENTION_DAYS (default 7) are deleted every night ----
+const DEFAULT_RETENTION_DAYS = 7;
+const PURGE_CHUNK = 500;       // articles deleted per D1 batch (no bound ids: D1 allows only 100 parameters per query)
+const PURGE_MAX_CHUNKS = 40;   // Workers Free allows 50 D1 queries per invocation; the rest waits for the next night
+
+function retentionDays(env: Env): number {
+  const n = parseInt(env.RETENTION_DAYS || '', 10);
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, 365) : DEFAULT_RETENTION_DAYS;
+}
+
+async function purgeExpiredArticles(env: Env, days: number, dryRun: boolean) {
+  const cutoff = new Date(Date.now() - days * 86400000).toISOString().slice(0, 19) + 'Z';
+  if (dryRun) {
+    const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM articles WHERE published_at < ?')
+      .bind(cutoff).first<{ n: number }>();
+    return { dry_run: true, retention_days: days, cutoff, would_delete: r?.n ?? 0 };
+  }
+  const expired = `SELECT id FROM articles WHERE published_at < ?1 ORDER BY published_at, id LIMIT ${PURGE_CHUNK}`;
+  let deleted = 0;
+  let chunks = 0;
+  for (; chunks < PURGE_MAX_CHUNKS; chunks++) {
+    const res = await env.DB.batch([
+      env.DB.prepare(`DELETE FROM highlights WHERE article_id IN (${expired})`).bind(cutoff),
+      env.DB.prepare(`DELETE FROM articles WHERE id IN (${expired})`).bind(cutoff),
+    ]);
+    const n = res[1]?.meta?.changes ?? 0;
+    deleted += n;
+    if (n < PURGE_CHUNK) { chunks++; break; }
+  }
+  return { dry_run: false, retention_days: days, cutoff, deleted, chunks };
+}
+
 export default {
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      purgeExpiredArticles(env, retentionDays(env), false)
+        .then((r) => console.log('[purge]', JSON.stringify(r)))
+        .catch((e) => console.error('[purge] failed', e instanceof Error ? e.message : String(e)))
+    );
+  },
+
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -179,6 +219,17 @@ export default {
 
         const responseData: CheckUrlsResponse = { existing_urls: existingUrls };
         return jsonResponse(responseData);
+      }
+
+      // 1b. Retention purge (Internal, protected). Dry run unless ?execute=1. The nightly cron does the real work.
+      if (path === '/internal/cleanup' && request.method === 'POST') {
+        if (!isAuthorized(request, env)) {
+          return jsonResponse({ error: 'Unauthorized: Invalid or missing X-Ingest-Key' }, 401);
+        }
+        const execute = url.searchParams.get('execute') === '1';
+        const daysParam = parseInt(url.searchParams.get('days') || '', 10);
+        const days = Number.isFinite(daysParam) && daysParam >= 1 ? Math.min(daysParam, 365) : retentionDays(env);
+        return jsonResponse(await purgeExpiredArticles(env, days, !execute));
       }
 
       // 2a. Recent articles for crawler-side clustering & deduplication (Internal, protected)
