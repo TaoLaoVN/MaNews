@@ -91,16 +91,18 @@ export default {
         const statements: D1PreparedStatement[] = [];
 
         for (const article of body.articles) {
+          const clusterId = article.cluster_id || article.id;
           statements.push(
             env.DB.prepare(
-              `INSERT INTO articles (id, url, source_id, category_id, title, title_original, thumbnail, lang, published_at, takeaways, takeaways_original)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              `INSERT INTO articles (id, url, source_id, category_id, title, title_original, thumbnail, lang, published_at, takeaways, takeaways_original, cluster_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(url) DO UPDATE SET
                  title = excluded.title,
                  title_original = excluded.title_original,
                  thumbnail = excluded.thumbnail,
                  takeaways = excluded.takeaways,
-                 takeaways_original = excluded.takeaways_original`
+                 takeaways_original = excluded.takeaways_original,
+                 cluster_id = COALESCE(articles.cluster_id, excluded.cluster_id)`
             ).bind(
               article.id,
               article.url,
@@ -114,7 +116,8 @@ export default {
               JSON.stringify(article.takeaways || []),
               article.takeaways_original && article.takeaways_original.length > 0
                 ? JSON.stringify(article.takeaways_original)
-                : null
+                : null,
+              clusterId
             )
           );
 
@@ -176,6 +179,52 @@ export default {
 
         const responseData: CheckUrlsResponse = { existing_urls: existingUrls };
         return jsonResponse(responseData);
+      }
+
+      // 2a. Recent articles for crawler-side clustering & deduplication (Internal, protected)
+      if (path === '/internal/recent-articles' && request.method === 'GET') {
+        if (!isAuthorized(request, env)) {
+          return jsonResponse({ error: 'Unauthorized: Invalid or missing X-Ingest-Key' }, 401);
+        }
+        const since = url.searchParams.get('since');
+        const hours = Math.min(Math.max(1, parseInt(url.searchParams.get('hours') || '12', 10) || 12), 48);
+
+        let sql = `
+          SELECT id, title, category_id, source_id, published_at, takeaways, cluster_id
+          FROM articles
+          WHERE takeaways != '[]' AND takeaways != ''
+        `;
+        const params: (string | number)[] = [];
+        if (since) {
+          sql += ' AND published_at >= ?';
+          params.push(since);
+        } else {
+          sql += " AND published_at >= datetime('now', '-' || ? || ' hours')";
+          params.push(hours);
+        }
+        sql += ' ORDER BY published_at DESC LIMIT 300';
+
+        const recentRes = await env.DB.prepare(sql).bind(...params).all<{
+          id: string;
+          title: string;
+          category_id: string;
+          source_id: string;
+          published_at: string;
+          takeaways: string;
+          cluster_id: string | null;
+        }>();
+
+        return jsonResponse({
+          articles: (recentRes.results || []).map((r) => ({
+            id: r.id,
+            title: r.title,
+            category_id: r.category_id,
+            source_id: r.source_id,
+            published_at: r.published_at,
+            takeaways: parseStringList(r.takeaways),
+            cluster_id: r.cluster_id || r.id,
+          })),
+        });
       }
 
       // 2b. English/Russian articles still waiting for a Gemini translation (Internal, protected).
@@ -355,7 +404,8 @@ export default {
         const whereClauses = [
           `a.source_id IN (${placeholders})`,
           "a.takeaways != '[]'",
-          "a.takeaways != ''"
+          "a.takeaways != ''",
+          "(a.cluster_id IS NULL OR a.cluster_id = a.id)"
         ];
 
         if (category) {
@@ -385,7 +435,7 @@ export default {
         const sql = `
           SELECT 
             a.id, a.url, a.title, a.title_original, a.thumbnail, a.lang,
-            a.published_at, a.takeaways, a.takeaways_original, a.category_id as category,
+            a.published_at, a.takeaways, a.takeaways_original, a.cluster_id, a.category_id as category,
             s.id as source_id, s.name as source
           FROM articles a
           JOIN sources s ON a.source_id = s.id
@@ -404,6 +454,7 @@ export default {
           published_at: string;
           takeaways: string;
           takeaways_original: string | null;
+          cluster_id: string | null;
           category: string;
           source_id: string;
           source: string;
@@ -447,6 +498,50 @@ export default {
           });
         }
 
+        // Fetch related sources for topic clusters (Google News style grouping)
+        const clusterIds = pageRows
+          .map((r) => r.cluster_id || r.id)
+          .filter((c, idx, arr) => arr.indexOf(c) === idx);
+
+        const relatedMap: Record<string, { id: string; source_id: string; source_name: string; title: string; url: string; published_at: string }[]> = {};
+        if (clusterIds.length > 0) {
+          const cPlaceholders = clusterIds.map(() => '?').join(',');
+          const relSql = `
+            SELECT a.id, a.cluster_id, a.source_id, s.name as source_name, a.title, a.url, a.published_at
+            FROM articles a
+            JOIN sources s ON a.source_id = s.id
+            WHERE a.cluster_id IN (${cPlaceholders}) AND a.id != a.cluster_id AND s.is_active = 1
+            ORDER BY a.published_at DESC
+          `;
+          try {
+            const relRes = await env.DB.prepare(relSql).bind(...clusterIds).all<{
+              id: string;
+              cluster_id: string;
+              source_id: string;
+              source_name: string;
+              title: string;
+              url: string;
+              published_at: string;
+            }>();
+
+            (relRes.results || []).forEach((rel) => {
+              if (!relatedMap[rel.cluster_id]) {
+                relatedMap[rel.cluster_id] = [];
+              }
+              relatedMap[rel.cluster_id].push({
+                id: rel.id,
+                source_id: rel.source_id,
+                source_name: rel.source_name,
+                title: rel.title,
+                url: rel.url,
+                published_at: rel.published_at,
+              });
+            });
+          } catch {
+            // Cluster column not migrated yet: gracefully ignore
+          }
+        }
+
         const formattedArticles: ArticleDTO[] = pageRows.map((r) => {
           let takeawaysList: string[] = [];
           try {
@@ -454,6 +549,7 @@ export default {
           } catch {
             takeawaysList = [];
           }
+          const cid = r.cluster_id || r.id;
           return {
             id: r.id,
             url: r.url,
@@ -467,6 +563,8 @@ export default {
             published_at: r.published_at,
             takeaways: takeawaysList,
             takeaways_original: parseStringList(r.takeaways_original),
+            cluster_id: cid,
+            related_sources: relatedMap[cid] || [],
             highlights: highlightsMap[r.id] || [],
           };
         });
@@ -493,15 +591,7 @@ export default {
         }
 
         const articleId = articleMatch[1];
-        const artRes = await env.DB.prepare(
-          `SELECT 
-             a.id, a.url, a.title, a.title_original, a.thumbnail, a.lang, 
-             a.published_at, a.takeaways, a.takeaways_original, a.category_id as category,
-             s.id as source_id, s.name as source, s.is_active
-           FROM articles a
-           JOIN sources s ON a.source_id = s.id
-           WHERE a.id = ? AND a.takeaways != '[]' AND a.takeaways != ''`
-        ).bind(articleId).first<{
+        let artRes: {
           id: string;
           url: string;
           title: string;
@@ -511,11 +601,35 @@ export default {
           published_at: string;
           takeaways: string;
           takeaways_original: string | null;
+          cluster_id?: string | null;
           category: string;
           source_id: string;
           source: string;
           is_active: number;
-        }>();
+        } | null = null;
+
+        try {
+          artRes = await env.DB.prepare(
+            `SELECT 
+               a.id, a.url, a.title, a.title_original, a.thumbnail, a.lang, 
+               a.published_at, a.takeaways, a.takeaways_original, a.cluster_id, a.category_id as category,
+               s.id as source_id, s.name as source, s.is_active
+             FROM articles a
+             JOIN sources s ON a.source_id = s.id
+             WHERE a.id = ? AND a.takeaways != '[]' AND a.takeaways != ''`
+          ).bind(articleId).first();
+        } catch {
+          // Fallback if cluster_id column not migrated yet
+          artRes = await env.DB.prepare(
+            `SELECT 
+               a.id, a.url, a.title, a.title_original, a.thumbnail, a.lang, 
+               a.published_at, a.takeaways, a.takeaways_original, a.category_id as category,
+               s.id as source_id, s.name as source, s.is_active
+             FROM articles a
+             JOIN sources s ON a.source_id = s.id
+             WHERE a.id = ? AND a.takeaways != '[]' AND a.takeaways != ''`
+          ).bind(articleId).first();
+        }
 
         if (!artRes || artRes.is_active === 0) {
           return jsonResponse({ error: 'Article not found or source inactive' }, 404);
@@ -531,6 +645,28 @@ export default {
           text_original: string | null;
           type: 'lead' | 'quote' | 'metric' | 'general';
         }>();
+
+        const cid = artRes.cluster_id || artRes.id;
+        let relatedSources: { id: string; source_id: string; source_name: string; title: string; url: string; published_at: string }[] = [];
+        try {
+          const relRes = await env.DB.prepare(
+            `SELECT a.id, a.source_id, s.name as source_name, a.title, a.url, a.published_at
+             FROM articles a
+             JOIN sources s ON a.source_id = s.id
+             WHERE a.cluster_id = ? AND a.id != ? AND s.is_active = 1
+             ORDER BY a.published_at DESC`
+          ).bind(cid, artRes.id).all<{
+            id: string;
+            source_id: string;
+            source_name: string;
+            title: string;
+            url: string;
+            published_at: string;
+          }>();
+          relatedSources = relRes.results || [];
+        } catch {
+          // Cluster column not migrated yet
+        }
 
         let takeawaysList: string[] = [];
         try {
@@ -552,6 +688,8 @@ export default {
           published_at: artRes.published_at,
           takeaways: takeawaysList,
           takeaways_original: parseStringList(artRes.takeaways_original),
+          cluster_id: cid,
+          related_sources: relatedSources,
           highlights: (hRes.results || []).map((h) => ({
             text: h.text,
             text_original: h.text_original,

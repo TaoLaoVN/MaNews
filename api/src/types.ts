@@ -19,6 +19,7 @@ export interface IngestArticle {
   takeaways: string[];
   /** English originals of `takeaways` when `takeaways` holds a Vietnamese (Gemini) translation. */
   takeaways_original?: string[] | null;
+  cluster_id?: string | null;
   highlights: HighlightItem[];
 }
 
@@ -34,6 +35,15 @@ export interface CheckUrlsResponse {
   existing_urls: string[];
 }
 
+export interface RelatedSourceDTO {
+  id: string;
+  source_id: string;
+  source_name: string;
+  title: string;
+  url: string;
+  published_at?: string;
+}
+
 export interface ArticleDTO {
   id: string;
   url: string;
@@ -47,6 +57,8 @@ export interface ArticleDTO {
   published_at: string;
   takeaways: string[];
   takeaways_original: string[];
+  cluster_id?: string | null;
+  related_sources?: RelatedSourceDTO[];
   highlights?: HighlightItem[];
 }
 

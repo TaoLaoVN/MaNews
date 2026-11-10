@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS articles (
     takeaways TEXT NOT NULL, -- JSON array: ["..."]
     takeaways_original TEXT, -- JSON array of English originals when takeaways is a Gemini translation
     translate_failures INTEGER NOT NULL DEFAULT 0, -- failed Gemini attempts; article skipped after a few
+    cluster_id TEXT, -- identifier for topic grouping (Google News style)
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -51,6 +52,7 @@ CREATE TABLE IF NOT EXISTS gemini_usage (
 CREATE INDEX IF NOT EXISTS idx_articles_published ON articles(published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_articles_cat_published ON articles(category_id, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_articles_source ON articles(source_id);
+CREATE INDEX IF NOT EXISTS idx_articles_cluster ON articles(cluster_id);
 CREATE INDEX IF NOT EXISTS idx_highlights_article ON highlights(article_id, order_index ASC);
 CREATE INDEX IF NOT EXISTS idx_sources_active ON sources(is_active);
 
@@ -68,6 +70,9 @@ INSERT OR IGNORE INTO categories (id, name, order_index) VALUES
 INSERT OR IGNORE INTO sources (id, name, url, rss_url, lang, is_active) VALUES
     ('vnexpress', 'VnExpress', 'https://vnexpress.net', 'https://vnexpress.net/rss/tin-moi-nhat.rss', 'vi', 1),
     ('tuoitre', 'Tuổi Trẻ', 'https://tuoitre.vn', 'https://tuoitre.vn/rss/tin-moi-nhat.rss', 'vi', 1),
+    ('dantri', 'Dân Trí', 'https://dantri.com.vn', 'https://dantri.com.vn/rss/thoi-su.rss', 'vi', 1),
+    ('vietnamnet', 'VietnamNet', 'https://vietnamnet.vn', 'https://vietnamnet.vn/rss/thoi-su.rss', 'vi', 1),
+    ('thanhnien', 'Thanh Niên', 'https://thanhnien.vn', 'https://thanhnien.vn/rss/thoi-su.rss', 'vi', 1),
     ('techcrunch', 'TechCrunch', 'https://techcrunch.com', 'https://techcrunch.com/feed/', 'en', 1),
     ('bbc', 'BBC News', 'https://www.bbc.com/news', 'https://feeds.bbci.co.uk/news/world/rss.xml', 'en', 1),
     ('meduza', 'Meduza', 'https://meduza.io', 'https://meduza.io/rss/all', 'ru', 1),
