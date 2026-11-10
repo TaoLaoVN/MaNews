@@ -1,0 +1,59 @@
+package com.manews.app.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ArticleDao {
+
+    @Query("SELECT * FROM articles ORDER BY publishedAt DESC")
+    fun getAllArticlesFlow(): Flow<List<ArticleEntity>>
+
+    @Query("SELECT * FROM articles WHERE categoryId = :categoryId ORDER BY publishedAt DESC")
+    fun getArticlesByCategoryFlow(categoryId: String): Flow<List<ArticleEntity>>
+
+    @Query("SELECT * FROM articles WHERE lang = :lang ORDER BY publishedAt DESC")
+    fun getArticlesByLangFlow(lang: String): Flow<List<ArticleEntity>>
+
+    @Query("SELECT * FROM articles WHERE categoryId = :categoryId AND lang = :lang ORDER BY publishedAt DESC")
+    fun getArticlesByCategoryAndLangFlow(categoryId: String, lang: String): Flow<List<ArticleEntity>>
+
+    @Transaction
+    @Query("SELECT * FROM articles WHERE id = :id LIMIT 1")
+    suspend fun getArticleWithHighlights(id: String): ArticleWithHighlights?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertArticles(articles: List<ArticleEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertArticle(article: ArticleEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHighlights(highlights: List<HighlightEntity>)
+
+    @Query("DELETE FROM highlights WHERE articleId = :articleId")
+    suspend fun deleteHighlightsByArticleId(articleId: String)
+
+    @Transaction
+    suspend fun upsertArticleDetail(article: ArticleEntity, highlights: List<HighlightEntity>) {
+        insertArticle(article)
+        deleteHighlightsByArticleId(article.id)
+        insertHighlights(highlights)
+    }
+
+    /**
+     * Requirement: Delete articles from inactive sources immediately upon sync
+     */
+    @Query("DELETE FROM articles WHERE sourceId NOT IN (:activeSourceIds)")
+    suspend fun deleteArticlesByInactiveSources(activeSourceIds: List<String>)
+
+    @Query("DELETE FROM articles WHERE cachedAt < :thresholdMillis")
+    suspend fun deleteOldArticles(thresholdMillis: Long)
+
+    @Query("DELETE FROM articles")
+    suspend fun clearAll()
+}
