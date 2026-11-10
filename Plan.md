@@ -1,63 +1,78 @@
-# KẾ HOẠCH TRIỂN KHAI APP ĐỌC BÁO THÔNG MINH (ANDROID) — BẢN CHỐT
-*Chi phí hạ tầng $0 - Tự động trích điểm nhấn - Tóm lược tin quốc tế bằng tiếng Việt*
+# KẾ HOẠCH APP ĐỌC BÁO THÔNG MINH (ANDROID)
+*Tự động trích điểm nhấn, tóm lược và dịch tin quốc tế sang tiếng Việt. Bản cập nhật 11/11/2026, thay thế bản chốt 10/11/2026.*
 
-Bản chốt ngày 10/11/2026, thay thế bản nháp ban đầu.
+Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần bạn cung cấp hoặc quyết định), **Chưa làm**.
 
 ---
 
 ## 1. MỤC TIÊU VÀ CÁC QUYẾT ĐỊNH ĐÃ CHỐT
 
-**Mục tiêu:** app Android đọc tin đa nguồn (Việt Nam, Mỹ, châu Âu), giúp người đọc nắm ý chính của một bài trong khoảng 30 giây, rồi mở bài gốc nếu muốn đọc kỹ.
+**Mục tiêu:** app Android đọc tin đa nguồn (Việt Nam, Mỹ, châu Âu, Nga), giúp người đọc nắm ý chính của một bài trong khoảng 30 giây, rồi mở bài gốc nếu muốn đọc kỹ. Giờ dùng chính là buổi sáng: **từ 5h sáng (giờ VN) phải có đủ bài trong nước mới và đủ bài quốc tế đã dịch.**
 
 | Chủ đề | Quyết định |
 | :--- | :--- |
-| Phát hành | Công khai trên Google Play (đã có tài khoản developer) |
+| Phát hành | Công khai trên Google Play, chỉ ở Việt Nam (đã có tài khoản developer) |
 | Nội dung hiển thị | Chỉ takeaways + các câu highlight + nút "Đọc bài gốc". Không hiển thị toàn văn |
-| Tin trong nước | TextRank (regex + âm tiết) + heuristics, chạy nội bộ, không dùng LLM (underthesea là phương án nâng cấp) |
-| Tin quốc tế | Gemini Flash: chọn câu highlight, viết takeaways và dịch trong một lần gọi |
-| Crawler | Python, chạy bằng GitHub Actions cron, repo private |
-| Lưu trữ | Cloudflare D1 (free) |
+| Tin trong nước | TextRank (regex + âm tiết) + heuristics, chạy nội bộ, không dùng LLM |
+| Tin quốc tế | LLM chọn câu highlight, viết takeaways và dịch. Gemini (đang dùng) chạy song song với Muse (Meta, đã có code, chờ khóa) |
+| Crawler | Python, **chạy bằng cron trên VPS** (đã chuyển khỏi GitHub Actions ngày 11/11/2026) |
+| Lưu trữ | Cloudflare D1 (free). **Giữ bài 7 ngày**, tự xóa mỗi đêm |
 | API cho app | Cloudflare Worker (free), đọc D1, trả JSON có cache |
-| Lộ trình hạ tầng | Chuyển cron sang VPS khi ứng dụng đủ lớn |
-| Loại khỏi MVP | FastAPI, Supabase, ML Kit dịch trên máy, thông báo đẩy, tìm kiếm, bookmark, đăng nhập |
+| Bookmark | Lưu cục bộ, mã hóa, trên máy người dùng, không phụ thuộc server |
+| Điều khiển từ xa | Bot Telegram cho admin (3 tầng, xem H6) |
+| Thông báo đẩy | Có, theo chuyên mục, bản đầu dùng topic FCM (xem H7) |
+| Loại khỏi bản phát hành đầu | Đăng nhập, theo dõi hành vi người dùng, tìm kiếm trong app (xem mục 6) |
 
 **Nguyên tắc kỹ thuật:**
 * App không bao giờ gọi API AI. Mọi xử lý nặng làm một lần ở crawler.
 * Server tải toàn văn để chấm điểm nhưng chỉ lưu phần được hiển thị.
-* Mã crawler không phụ thuộc GitHub Actions, để sau này chuyển sang VPS chỉ cần đổi nơi đặt cron.
+* Mã crawler không phụ thuộc nơi đặt cron (đã chứng minh khi chuyển từ Actions sang VPS).
+* Khóa bí mật không đưa vào repo và không dán vào chat.
 
 ---
 
-## 2. KIẾN TRÚC
+## 2. HIỆN TRẠNG (11/11/2026)
+
+| Thành phần | Trạng thái |
+| :--- | :--- |
+| Worker API | Đã deploy. Có gom nhóm chủ đề (`cluster_id`, `related_sources`), endpoint nội bộ `recent-articles`, `pending-translation`, `gemini-usage`, `cleanup`. Cron xóa bài 03:17 giờ VN |
+| D1 | Đã áp migration 0005: 9 nguồn, cột `cluster_id`. Còn bài từ các lượt thử |
+| Nguồn đang hoạt động (9) | VnExpress, Tuổi Trẻ, Dân Trí, VietnamNet, Thanh Niên (VN); TechCrunch (Mỹ); BBC (Anh); Meduza, Lenta.ru (Nga) |
+| Crawler | Chạy trên VPS Ubuntu 24.04 (dùng chung với dịch vụ khác) tại `/opt/manews`, user riêng `manews`, secret ở `/etc/manews/crawler.env`, script `/opt/manews/run-crawler.sh` (khóa `flock`, tự `git pull`), log `/opt/manews/logs/crawler.log` (xoay vòng 14 ngày) |
+| Lịch cron VPS (giờ VN) | 15 phút/lần ở 5h–9h59, 11h–13h59, 18h–21h59; 30 phút/lần ở các giờ còn lại; khoảng 72 lượt/ngày |
+| GitHub Actions | Chỉ còn chạy thủ công (`workflow_dispatch`), dự phòng khi VPS sự cố |
+| Gemini | Đang cấu hình **1 khóa** (kế hoạch ban đầu là 2 khóa, 2 tài khoản). Model `gemini-3.5-flash-lite`, giới hạn thận trọng 5 yêu cầu/phút, 100/ngày, dùng 80% |
+| Muse (Meta) | Code đã xong (chạy song song với Gemini), **chưa có khóa**, chưa gọi API thật lần nào |
+| App Android | Có Home Feed, bài viết, cache Room, bài đã lưu, chia sẻ, chế độ đọc, skeleton, R8, tài nguyên Play Store. Còn thay đổi chưa commit (hiển thị bài liên quan theo nhóm) |
+| Giám sát | Chưa có. Hiện phải xem log tay |
+
+---
+
+## 3. KIẾN TRÚC
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│  NGUỒN RSS (VN, Mỹ, châu Âu)                             │
+│  NGUỒN RSS (VN, Mỹ, Anh, Nga)                            │
 └────────────────────────────┬─────────────────────────────┘
-                             │ 30 phút/lần giờ cao điểm, 2 giờ/lần giờ thấp điểm
+                             │ cron trên VPS (15–30 phút/lần)
                              ▼
 ┌──────────────────────────────────────────────────────────┐
-│  CRAWLER PYTHON (GitHub Actions cron, repo private)      │
-│  - Đọc RSS, bỏ bài trùng theo URL                        │
+│  CRAWLER PYTHON (VPS)                                    │
+│  - Đọc RSS, bỏ bài trùng URL, bỏ bài quá 7 ngày          │
 │  - trafilatura: bóc nội dung sạch                        │
-│  - Tin VN: regex tách câu → TextRank theo âm tiết + heuristics │
-│               (underthesea là phương án nâng cấp khi cần)     │
-│  - Tin quốc tế: Gemini Flash (highlight + takeaways + dịch)│
+│  - Tin VN: TextRank + heuristics                         │
+│  - Gom nhóm chủ đề (cluster) trong cửa sổ 12 giờ         │
+│  - Tin ngoại ngữ: Gemini + Muse chạy song song, dịch     │
+│    sang tiếng Việt, kiểm tra câu gốc có thật trong bài   │
 └────────────────────────────┬─────────────────────────────┘
-                             │ POST /internal/ingest (Worker ghi vào D1)
+                             │ POST /internal/ingest (lô ≤ 20 bài, X-Ingest-Key)
                              ▼
 ┌──────────────────────────────────────────────────────────┐
-│  CLOUDFLARE D1 (SQLite)                                  │
-│  - Chỉ lưu takeaways, câu highlight, metadata            │
-│  - Tự xóa bài cũ hơn 60 ngày                             │
-└────────────────────────────┬─────────────────────────────┘
-                             ▼
-┌──────────────────────────────────────────────────────────┐
-│  CLOUDFLARE WORKER                                       │
-│  Công khai (chỉ đọc, có cache):                          │
-│    GET /feed?category=&cursor=    GET /articles/:id      │
-│  Nội bộ (cần khóa X-Ingest-Key):                         │
-│    POST /internal/ingest                                 │
+│  CLOUDFLARE WORKER + D1                                  │
+│  Công khai: GET /feed, GET /articles/:id (có cache)      │
+│  Nội bộ: ingest, check-urls, recent-articles,            │
+│          pending-translation, gemini-usage, cleanup      │
+│  Cron 03:17 giờ VN: xóa bài quá 7 ngày                   │
 └────────────────────────────┬─────────────────────────────┘
                              ▼
 ┌──────────────────────────────────────────────────────────┐
@@ -67,170 +82,190 @@ Bản chốt ngày 10/11/2026, thay thế bản nháp ban đầu.
 
 **Giới hạn free cần theo dõi:**
 
-| Dịch vụ | Giới hạn | Mức dùng dự kiến |
+| Dịch vụ | Giới hạn | Ghi chú |
 | :--- | :--- | :--- |
-| GitHub Actions (repo private) | 2.000 phút/tháng | Khoảng 1.450 phút (24 lượt/ngày, ước tính 2 phút/lượt, cần đo thật) |
-| Workers Free | 100.000 request/ngày, 10 ms CPU mỗi request | API chỉ đọc D1 và trả JSON, có cache |
-| D1 Free | 5 GB, 5 triệu dòng đọc và 100.000 dòng ghi mỗi ngày | Vài nghìn dòng ghi mỗi ngày |
-| Gemini Flash | Hạn mức free tier cần kiểm tra lại khi triển khai | 30–50 bài quốc tế mỗi ngày |
+| VPS | Không giới hạn phút | Chi phí cố định, dùng chung máy với dịch vụ khác nên theo dõi RAM (crawler cần khoảng 300 MB) |
+| Workers Free | 100.000 request/ngày, 10 ms CPU mỗi request, **50 truy vấn D1 mỗi lần chạy** | Nút thắt khi số người dùng tăng, cache API quan trọng |
+| D1 Free | 5 GB, 5 triệu dòng đọc, 100.000 dòng ghi mỗi ngày | Mỗi bài ghi 1 dòng bài + vài dòng highlight, xóa cũng tính dòng ghi |
+| Gemini | Theo hạn mức free tier của khóa, kiểm tra lại định kỳ | Là nút thắt chính của dịch quốc tế |
+| Muse (Meta) | **Trả phí theo lượng dùng**, không thấy gói free | Có trần mỗi ngày và mỗi lượt (xem H5) |
 
 ---
 
-## 3. CHI TIẾT TỪNG PHÂN HỆ
+## 4. HẠNG MỤC CHI TIẾT
 
-### 3.1. Thu thập dữ liệu
-1. Đọc RSS lấy link, tiêu đề, ảnh thumbnail, thời gian đăng.
-2. Bỏ bài đã có trong D1 (so theo URL đã chuẩn hóa).
-3. Tải trang bài viết, dùng `trafilatura` bóc nội dung chính.
-4. Ánh xạ chuyên mục của từng báo về bộ chuyên mục chung của app: Thời sự, Thế giới, Kinh tế, Công nghệ, Thể thao, Giải trí, Sức khỏe.
-5. Ảnh thumbnail dùng thẳng URL từ RSS, không lưu lại ảnh.
+### H1. Giữ bài 7 ngày, tự xóa — **Xong** (chờ theo dõi lần chạy thật đầu tiên)
+* **Mục tiêu:** D1 chỉ chứa 7 ngày gần nhất để nằm trong hạn mức và nhẹ.
+* **Đã làm:** Worker có cron `17 20 * * *` UTC (03:17 giờ VN) xóa bài có `published_at` cũ hơn `RETENTION_DAYS` (mặc định 7, đặt trong `wrangler.jsonc`), xóa theo lô 500 bài, tối đa 40 lô mỗi đêm (nằm trong giới hạn 50 truy vấn D1). Endpoint `POST /internal/cleanup` (khóa nội bộ) xem trước số bài sẽ xóa, chỉ xóa thật khi có `?execute=1`. Crawler bỏ qua bài cũ hơn `RETENTION_DAYS` để không nạp lại bài vừa bị xóa. Đã thử trên D1 cục bộ: 1.203 bài cũ bị xóa qua 3 lô, bài mới giữ nguyên, highlight đi theo.
+* **Phạm vi:** không xóa bài đã lưu trên máy người dùng (Room); không xóa nguồn hay chuyên mục.
+* **Điều kiện xong:** sau đêm đầu tiên, log Worker ghi dòng `[purge]` với số bài đã xóa; `SELECT count(*) FROM articles WHERE published_at < <7 ngày trước>` bằng 0.
+* **Rủi ro:** `RETENTION_DAYS` của Worker và crawler phải khớp nhau. Bài đầu cụm bị xóa trước các bài còn lại của cụm sẽ làm các bài đó không hiện trong feed (xem mục 7).
 
-**Lịch quét (giờ Việt Nam):**
-* Giờ cao điểm (6h–9h, 11h30–13h30, 18h–21h): 30 phút/lần.
-* Giờ thấp điểm: 2 giờ/lần.
+### H2. Lịch cào theo giờ đọc của người Việt — **Đang làm**
+* **Mục tiêu:** 5h sáng có đủ bài VN mới và đủ bài quốc tế đã dịch.
+* **Đã làm:** cron VPS theo bảng ở mục 2; `flock` chống chạy chồng; log xoay vòng.
+* **Còn lại:**
+  1. **Hàng đợi dịch ban đêm:** chia việc dịch qua nhiều lượt từ 0h–4h để hết hạn mức giữa chừng vẫn dịch tiếp ở lượt sau; lượt dịch cuối kết thúc trước 4h30 để có biên an toàn.
+  2. **Thứ tự hiển thị:** bài quốc tế dịch lúc 2h sáng có `published_at` là hôm qua nên bị chìm dưới bài VN mới. Cần tiêu chí xếp hạng hoặc trộn hai loại.
+  3. **Đo thời gian mỗi lượt ở trạng thái ổn định** (lượt thử đầu mất khoảng 187–207 giây khi phải bóc nhiều bài mới).
+* **Chờ quyết định:** cuối tuần có dùng lịch khác không (người đọc sáng thứ Bảy, Chủ nhật có thể muộn hơn).
+* **Điều kiện xong:** 5h00 sáng, D1 có bài VN mới trong 1 giờ gần nhất và 100% bài quốc tế đã chọn được dịch (hoặc có lý do ghi rõ khi hết quota).
 
-* Đặt cron ở phút lẻ (ví dụ `:07`, `:37`) để tránh giờ GitHub quá tải; chấp nhận trễ 5–30 phút.
-* Dùng `actions/cache` cho gói pip để mỗi lượt không phải cài lại từ đầu.
-* Kỳ vọng mỗi lượt tốn 1 phút (GitHub Actions làm tròn). Nếu đo thực tế đạt 1 phút/lượt, có thể quay lại lịch 15 phút/lần giờ cao điểm (khoảng 1.200 phút/tháng). Nếu đo thực tế vượt 2 phút: giãn giờ thấp điểm thành 3 giờ/lần.
+### H3. Nguồn tin và chuyên mục "Chuyện lạ" — nguồn **Xong**, chuyên mục **Chưa làm**
+* **Mục tiêu:** đủ nguồn cho bản phát hành đầu và thêm chuyên mục "Chuyện lạ".
+* **Nguồn đã có (9):** xem mục 2. Đã kiểm tra RSS của cả 9 chạy được và có bài.
+* **"Chuyện lạ":** lấy từ chuyên mục có sẵn của từng báo (đã chọn, không lọc bằng từ khóa hay AI). Cần: tìm RSS tương ứng của từng báo, thêm vào bảng `categories` trong D1 (migration mới), mapping chuyên mục của crawler, bộ lọc trong app, chủ đề push. Cần quy tắc lọc nội dung giật gân và nhạy cảm riêng cho chuyên mục này.
+* **Điều kiện xong:** có ít nhất 3 nguồn trả bài vào "Chuyện lạ", app hiển thị đúng chuyên mục.
+* **Rủi ro:** mỗi báo đặt tên và đường dẫn chuyên mục khác nhau, chưa xác minh feed cụ thể.
 
-**Quy tắc với nguồn:** tôn trọng robots.txt và điều khoản sử dụng của từng báo; nguồn nào không cho phép thì loại.
+### H4. Điều khoản và thiện chí pháp lý — **Đang làm**
+* **Mục tiêu:** có hồ sơ chứng minh thiện chí và loại nguồn không cho phép.
+* **Đã làm:** tạo `docs/nguon-dieu-khoan.md` (ghi robots.txt đã kiểm tra ngày 10/11, các ô điều khoản để trống đúng nghĩa "chưa kiểm tra").
+* **Còn lại:** đọc điều khoản từng nguồn và ghi ngày, kết luận. Ưu tiên nguồn có điều khoản dùng lại rõ ràng. Với tin quốc tế, xem căn cứ pháp lý của nước phát hành báo. BBC (theo trí nhớ chỉ cho dùng cá nhân phi thương mại) và Dân Trí (khối rule riêng cho bot AI) cần đọc đầu tiên.
+* **Giữ nguyên:** trích dẫn ngắn (tối đa 8 câu và 25% số câu của bài), luôn dẫn nguồn và link bài gốc, phản hồi nhanh yêu cầu gỡ.
+* **Điều kiện xong:** mọi nguồn có kết luận trong file; nguồn bị cấm đã `is_active = 0`.
+* **Rủi ro:** Google Play nhận khiếu nại DMCA cho mọi app, kể cả app chỉ phát hành ở Việt Nam. Nếu có doanh thu thì cần hỏi luật sư.
 
-**Ghi dữ liệu:** crawler không giữ token Cloudflare. Nó `POST` từng lô nhỏ (tối đa 20 bài) lên `/internal/ingest` của Worker kèm header `X-Ingest-Key`; Worker kiểm tra khóa, kiểm tra dữ liệu, rồi ghi bằng `env.DB.batch(...)` trong một transaction. Lô nhỏ để nằm trong giới hạn 10 ms CPU của Workers Free.
+### H5. Dịch quốc tế: Gemini và Muse chạy song song — **Gemini Xong; Muse xong code, Chờ thông tin**
+* **Mục tiêu:** giảm thời gian dịch và có phương án dự phòng khi hết quota.
+* **Đã làm:** hai luồng cùng lấy mẻ bài (3 bài mỗi mẻ) từ một hàng đợi chung; bên nào nhanh hơn nhận nhiều hơn; một bên hết quota thì trả mẻ lại cho bên kia. Nhiều vòng mỗi lượt (tối đa 5) khi có Muse. Muse dùng lại sổ quota theo ngày trong D1 (khóa băm), có trần `MUSE_RPD` (300 yêu cầu/ngày) và `MUSE_MAX_CALLS_PER_RUN` (20/lượt). Không có `MUSE_API_KEY` thì chạy như cũ. 57 test crawler đạt.
+* **Chờ thông tin:** khóa API của Meta tại `dev.meta.ai` (địa chỉ `https://api.meta.ai/v1`, khóa dạng `LLM_...`, **trả phí**). Lưu ý: `muse.ai` là trợ lý AI tiêu dùng của Meta, **không phải API**, tài khoản đó không dùng được cho crawler. Điền khóa vào `MUSE_API_KEY` trong `/etc/manews/crawler.env`.
+* **Rủi ro và việc cần làm khi có khóa:**
+  * Chưa thử chất lượng dịch tiếng Việt và tiếng Nga (bạn chọn không thử trước). Theo dõi chất lượng ở lượt chạy thật đầu tiên.
+  * Điều khoản Meta: người dùng cuối phải từ 18 tuổi; phải ghi nhãn nội dung do AI tạo; không dùng gói "Contributor" (có thể huấn luyện trên nội dung); người dùng ở Nga bị hạn chế truy cập, nên chỉ phát hành ở Việt Nam.
+  * Ghi lại model đã dùng cho từng bài (`model_used`) chưa làm.
+  * Gemini hiện chỉ có 1 khóa; nếu dùng 2 khóa từ 2 tài khoản thì chấp nhận rủi ro điều khoản của Google (đây là quyết định của chủ dự án).
+* **Điều kiện xong:** một lượt chạy thật có cả hai bên dịch bài, log ghi số yêu cầu của từng bên, không bài nào bị bỏ sót.
 
-### 3.2. Highlight cho tin trong nước (TextRank + heuristics)
-* Mặc định: tách câu bằng regex, tách từ theo âm tiết kết hợp danh sách từ dừng (stopwords), dựng đồ thị tương đồng giữa các câu, chấm điểm TextRank. Thử nghiệm trên 50 bài thật; chỉ chuyển sang `underthesea` nếu chất lượng chưa đạt.
-* Cộng điểm cho:
-  * Câu chứa số liệu (%, con số, tiền tệ) → `highlight_type = "metric"`.
-  * Câu trích dẫn (trong ngoặc kép, hoặc sau tên chức danh/cơ quan) → `highlight_type = "quote"`.
-  * Hai câu đầu của đoạn mở bài → `highlight_type = "lead"`.
-* Trừ điểm theo độ dài: câu dài hơn khoảng 200 ký tự hoặc ngắn hơn khoảng 40 ký tự (ngưỡng sẽ chỉnh khi xem bài thật).
-* Trừ điểm khi chọn takeaway với câu thiếu ngữ cảnh: câu mở đầu bằng "Theo đó", "Trước đó", "Tuy nhiên", "Ngoài ra", "Ông/Bà này"...
-* **Takeaways:** 3 câu, giữ nguyên văn. Takeaway đầu tiên luôn là câu mở bài (sapo); hai câu còn lại là các câu điểm cao nhất.
-* **Highlight:** các câu điểm cao tiếp theo, xếp theo thứ tự xuất hiện trong bài.
-* **Trần trích dẫn:** tổng số câu hiển thị không quá 8 câu và không quá 25% số câu của bài.
+### H6. Bot Telegram cho admin — **Chờ thông tin**
+* **Mục tiêu:** theo dõi tiến trình từ xa, tự động, không cần SSH.
+* **Chia 3 tầng:**
+  1. **Báo cáo tự động:** bảng `crawl_runs` trong D1 (số bài mới theo nguồn, số lỗi, số phút, quota còn lại). Bot gửi tóm tắt buổi sáng (ví dụ 7h) và cảnh báo ngay khi có sự cố (nguồn không có bài mới, lỗi bóc nội dung, quota gần hết).
+  2. **Giám sát độc lập:** Cron Trigger của Worker kiểm tra "đã X giờ không có ingest" rồi báo Telegram, vì nếu VPS hoặc crawler hỏng thì không tự báo được.
+  3. **Lệnh điều khiển** qua webhook trên Worker: `/status`, `/source off <nguồn>` (đặt `is_active = 0`, dùng cho quy trình gỡ nguồn), `/push ...`, và các lệnh nhanh khác (sẽ thảo luận thêm).
+* **Chờ thông tin:** token bot (tạo từ BotFather) và chat ID của bạn.
+* **Bảo mật:** token nằm trong secret của Worker; chỉ nhận lệnh từ chat ID của admin; kiểm tra secret của webhook.
+* **Điều kiện xong (tầng 1 và 2):** bạn nhận bản tóm tắt buổi sáng; tắt cron VPS thử thì nhận cảnh báo trong thời gian đã định.
+* Việc này cũng hoàn thành hạng mục "cảnh báo nguồn không trả bài" và "theo dõi hạn mức" của giai đoạn 4.
 
-### 3.3. Tin quốc tế (Gemini Flash)
-* Mỗi ngày lấy 30–50 bài: N bài đầu feed của các chuyên mục đã chọn (Công nghệ, Kinh tế, Thế giới).
-* Một lần gọi cho mỗi bài, yêu cầu trả JSON gồm:
-  * 3 takeaways viết bằng tiếng Việt.
-  * 3–5 câu highlight: câu gốc nguyên văn tiếng Anh + bản dịch tiếng Việt + `highlight_type`.
-* Dùng chế độ structured output (JSON kèm schema) để kết quả luôn đúng khuôn dạng.
-* Gọi tuần tự, nghỉ vài giây giữa các bài; gặp lỗi 429 thì thử lại với thời gian chờ tăng dần.
-* Schema chỉ bảo đảm khuôn dạng, không bảo đảm nội dung: crawler vẫn kiểm tra câu gốc có thật sự nằm trong bài; câu nào không khớp thì bỏ.
-* Khóa API nằm trong GitHub Secrets. Nếu hết hạn mức thì bài quốc tế chờ lượt quét sau.
+### H7. Thông báo đẩy — **Chờ thông tin**
+* **Mục tiêu:** kéo người dùng quay lại bằng tin đúng chuyên mục họ quan tâm.
+* **Công nghệ:** Firebase Cloud Messaging (miễn phí), Worker gọi FCM HTTP v1. Bản đầu dùng **topic theo chuyên mục**, không cần đăng nhập.
+* **Nội dung đẩy:**
+  * **Bản tin sáng** (ví dụ 6h30) cho người đăng ký chuyên mục.
+  * **Tin nóng theo chuyên mục:** tín hiệu tự động là cụm có từ 3 nguồn trở lên đăng trong khoảng 30 phút (dùng `cluster_id` đã có). Giai đoạn đầu có bước duyệt tay qua Telegram và trần số push mỗi ngày.
+  * `/push` thủ công từ Telegram.
+* **Phía app:** xin quyền `POST_NOTIFICATIONS` (Android 13+) đúng lúc, không xin ngay khi mở app; notification channel; màn hình bật/tắt theo chuyên mục.
+* **Chờ thông tin:** dự án Firebase, khóa dịch vụ cho Worker, file cấu hình cho app.
+* **Cá nhân hóa theo từng người dùng** (phân tích hành vi) chỉ làm sau khi có đăng nhập (H8).
+* **Play Store:** FCM thu thập token thiết bị, nên phải cập nhật khai báo Data Safety và chính sách quyền riêng tư.
+* **Điều kiện xong:** bật một chuyên mục trong app, nhận được bản tin sáng đúng giờ và chỉ của chuyên mục đó.
 
-### 3.4. Cấu trúc dữ liệu trả về cho app
+### H8. Bookmark, đăng nhập và phân tích người dùng — bookmark **Xong**, phần còn lại **Chưa làm (giai đoạn sau)**
+* **Bookmark (xong):** bài đã lưu được lưu mã hóa cục bộ trên máy người dùng, không phụ thuộc server, nên không bị mất khi server xóa bài sau 7 ngày. Cần kiểm tra: logic "xóa khỏi cache Room bài của nguồn đã tắt" không được xóa nhầm bài đã lưu (hoặc ghi rõ đó là chủ ý khi gỡ nội dung theo yêu cầu).
+* **Giai đoạn sau, đăng nhập:** lưu bookmark theo từng tài khoản (cần chọn mã hóa đầu cuối hay lưu bản rõ trên server, ảnh hưởng việc admin có đọc được bookmark hay không), admin quản lý người dùng.
+* **Giai đoạn sau, phân tích:** lượt đọc, thời gian đọc, chuyên mục hay xem, khung giờ. Dùng Firebase Analytics (đi kèm FCM) cho sự kiện thô, chỉ đưa bản tổng hợp theo ngày về D1. **Không ghi từng sự kiện vào D1** vì vượt hạn mức 100.000 dòng ghi mỗi ngày.
+* **Yêu cầu pháp lý:** Nghị định 13/2023/NĐ-CP (đồng ý rõ ràng, thông báo mục đích, hồ sơ đánh giá tác động khi cần); Google Play yêu cầu khai báo Data Safety và chức năng xóa tài khoản trong app kèm liên kết xóa trên web.
+* **Quyết định:** bản phát hành đầu **không** có đăng nhập, để hồ sơ Play Store đơn giản và lên sàn sớm.
 
-```json
-{
-  "id": "a_10293",
-  "url": "https://vnexpress.net/...",
-  "title": "Giá xăng tăng mạnh từ chiều nay",
-  "title_original": null,
-  "source": "VnExpress",
-  "category": "kinh-te",
-  "lang": "vi",
-  "thumbnail": "https://...",
-  "published_at": "2026-11-10T08:00:00Z",
-  "takeaways": [
-    "Xăng RON 95 tăng 650 đồng/lít từ 15h."
-  ],
-  "highlights": [
-    {
-      "text": "Theo đó, từ 15h hôm nay, mỗi lít xăng RON 95-III tăng 650 đồng, lên mức 23.500 đồng.",
-      "text_original": null,
-      "type": "metric"
-    }
-  ]
-}
-```
+### H9. Phát hành bản đầu lên Google Play — **Chưa làm**
+* **Mục tiêu:** phát hành ở Việt Nam với các nguồn đã kiểm tra điều khoản.
+* **Việc cần làm:**
+  * Chính sách quyền riêng tư (đã có trang `/privacy` trên Worker, cần rà lại khi thêm FCM), khai báo app tin tức, ghi rõ nguồn từng bài, trang Giới thiệu có thông tin liên hệ.
+  * Chỉ phân phối ở Việt Nam.
+  * Xếp hạng độ tuổi: điều khoản Meta yêu cầu người dùng cuối từ 18 tuổi, cần cân nhắc nếu dùng Muse.
+  * Thử quy trình gỡ nguồn: tắt `is_active`, xác nhận bài biến mất khỏi API và khỏi app.
+  * Nếu tài khoản developer yêu cầu, qua kênh kiểm thử kín trước.
+* **Điều kiện xong:** app công khai, quy trình gỡ nguồn đã thử thành công, mọi nguồn trong app có kết luận điều khoản (H4).
 
-Với bài quốc tế: `lang = "en"`, `title` là tiêu đề đã dịch, `title_original` và `text_original` chứa bản tiếng Anh.
+### H10. Nhãn "Dịch/tóm tắt bởi AI" trong app — **Chưa làm**
+* **Mục tiêu:** minh bạch nội dung do AI tạo, đáp ứng điều khoản của nhà cung cấp AI và hồ sơ Play Store.
+* **Phạm vi:** hiển thị nhãn trên màn hình bài viết quốc tế (bản dịch) và ghi rõ trong trang Giới thiệu. Không gỡ dấu hiệu nguồn gốc.
 
-**Bảng D1:** `sources` (có cột `is_active`), `categories`, `articles` (metadata + takeaways dạng JSON), `highlights` (mỗi câu một dòng).
-
-**Gỡ nguồn khi có yêu cầu:** đặt `is_active = 0` cho nguồn đó trong D1 là API ngừng trả bài của nguồn, không cần phát hành lại app. Để việc tắt có hiệu lực nhanh: cache của API đặt thời hạn ngắn (khoảng 5 phút), và `/feed` trả kèm danh sách nguồn đang hoạt động để app xóa bài của nguồn đã tắt khỏi cache Room.
-
-### 3.5. App Android
-1. **Home Feed:** danh sách bài theo chuyên mục, có bộ lọc Trong nước / Quốc tế, kéo để tải thêm.
-2. **Màn hình bài viết:**
-   * Tiêu đề, nguồn, thời gian.
-   * Khung "Tóm tắt 30 giây" chứa takeaways.
-   * Danh sách câu highlight, tô nền theo loại (số liệu, trích dẫn, mở bài).
-   * Nút "Đọc bài gốc" mở trang báo bằng Chrome Custom Tabs.
-3. **Song ngữ cho tin quốc tế:** chạm vào câu highlight để hiện câu gốc tiếng Anh.
-4. **Cache Room:** mở lại bài đã tải khi mạng yếu hoặc mất mạng.
-5. **Ảnh thumbnail:** tải bằng Coil với cấu hình mặc định (không gửi `Referer`). Ảnh lỗi thì hiện ảnh thay thế; nguồn nào chặn hẳn thì hiển thị bài không ảnh, không giả mạo header để vượt chặn.
-6. **Trang Giới thiệu:** thông tin chủ sở hữu app, email liên hệ, và hướng dẫn gửi yêu cầu gỡ nội dung.
-
-Skim Mode trong bản nháp (làm mờ câu phụ) không còn cần, vì app chỉ hiển thị các câu chính.
+### H11. Chuyển cron sang VPS — **Xong**
+* Đã chạy thật ngày 10–11/11/2026. Nếu VPS sự cố: chạy thủ công workflow trên GitHub Actions.
 
 ---
 
-## 4. NGUỒN TIN
+## 5. NGUỒN TIN
 
-Bỏ các báo có paywall (NYT, WSJ, Washington Post, Financial Times, Bloomberg) và Reuters (đã ngừng RSS công khai).
-
-| Khu vực | Nguồn | Giai đoạn |
+| Khu vực | Nguồn | Trạng thái |
 | :--- | :--- | :--- |
-| Việt Nam | VnExpress, Tuổi Trẻ | MVP |
-| Việt Nam | Dân Trí, Thanh Niên, VietnamNet | Mở rộng |
-| Mỹ | TechCrunch | MVP |
-| Mỹ | CNN, AP News, NPR, CNBC, The Verge | Mở rộng |
-| Châu Âu | BBC, The Guardian, DW (tiếng Anh), Euronews, France 24 (tiếng Anh) | Mở rộng |
+| Việt Nam | VnExpress, Tuổi Trẻ, Dân Trí, VietnamNet, Thanh Niên | Đang chạy. Điều khoản chưa kiểm tra (H4) |
+| Mỹ | TechCrunch | Đang chạy, qua dịch AI |
+| Anh | BBC News | Đang chạy, **rủi ro điều khoản cao** (H4) |
+| Nga | Meduza, Lenta.ru | Đang chạy, qua dịch AI. Cần cân nhắc biên tập (H4) |
+| Chưa thêm | CNN, AP News, NPR, CNBC, The Verge, The Guardian, DW, Euronews, France 24 | Cần kiểm tra RSS, robots.txt và điều khoản từng nguồn trước khi thêm |
 
-Danh sách mở rộng cần kiểm tra từng nguồn (RSS còn hoạt động, robots.txt, điều khoản sử dụng) trước khi thêm.
+Đã loại: các báo có paywall (NYT, WSJ, Washington Post, FT, Bloomberg) và Reuters (đã ngừng RSS công khai).
 
 ---
 
-## 5. TECH STACK VÀ CẤU TRÚC REPO
+## 6. NGOÀI PHẠM VI (để chặn việc lan man)
+* Hiển thị toàn văn bài báo.
+* Gọi API AI từ app.
+* Đăng nhập, theo dõi hành vi, cá nhân hóa theo từng người dùng, trong bản phát hành đầu.
+* Tìm kiếm trong app.
+* Tự động lách hạn mức của nhà cung cấp AI bằng nhiều tài khoản (chỉ chấp nhận như quyết định có rủi ro đã ghi ở H5).
+* Dùng trợ lý tiêu dùng `muse.ai` thay cho API.
+* Đặt cron lại trên GitHub Actions, trừ khi VPS sự cố.
 
-| Thành phần | Công nghệ |
+---
+
+## 7. VẤN ĐỀ ĐÃ BIẾT
+* Worker từ chối **cả lô 20 bài** nếu một bài có `source_id` sai. Nên sửa để bỏ riêng bài lỗi.
+* Feed chỉ hiển thị bài đầu cụm. Nếu bài đầu bị xóa trước (sau 7 ngày) hoặc nguồn của nó bị tắt, các bài còn lại của cụm không hiện.
+* Cửa sổ 12 giờ của `recent-articles` so sánh chuỗi ngày giờ khác định dạng nên ranh giới có thể rộng hơn (tới cả ngày). Chưa gây lỗi.
+* Meduza chỉ có 1 feed tổng nên mọi bài rơi vào "Thời sự".
+* Ngày 10/11/2026, `INGEST_KEY` ứng viên đã in ra terminal và nằm trong lịch sử chat; nên tạo khóa mới và đặt trực tiếp bằng `wrangler secret put`.
+* Thay đổi Android (bài liên quan theo nhóm) còn chưa commit.
+
+---
+
+## 8. LỘ TRÌNH
+
+### Giai đoạn 1: Lõi dữ liệu và API — **Xong**
+* [x] Kiểm tra RSS và robots.txt (chưa ghi lại điều khoản, xem H4), schema D1, Worker API, crawler, TextRank, workflow lịch.
+
+### Giai đoạn 2: App Android cơ bản — **Xong**
+* [x] Home Feed theo chuyên mục, màn hình bài viết, cache Room, bài đã lưu, chia sẻ, chế độ đọc, skeleton, R8, tài nguyên Play Store.
+
+### Giai đoạn 3: Tin quốc tế và mở rộng nguồn — **Gần xong**
+* [x] Pipeline dịch bằng Gemini có bước kiểm tra câu gốc; song ngữ trong app.
+* [x] Thêm Dân Trí, VietnamNet, Thanh Niên, BBC, Meduza, Lenta.ru.
+* [x] Gom nhóm chủ đề.
+* [x] Tự xóa bài cũ hơn 7 ngày (H1).
+* [x] Chuyển cron sang VPS (H11).
+* [x] Muse chạy song song (code, H5).
+* [ ] Chuyên mục "Chuyện lạ" (H3).
+* [ ] Lịch cào theo giờ đọc: hàng đợi dịch ban đêm và thứ tự hiển thị (H2).
+
+### Giai đoạn 4: Vận hành và phát hành
+* [ ] Bot Telegram tầng 1 và 2 (H6).
+* [ ] Điều khoản từng nguồn (H4).
+* [ ] Nhãn AI trong app (H10).
+* [ ] Thử quy trình gỡ nguồn (H9).
+* [ ] Hồ sơ Play Store và phát hành (H9).
+
+### Sau phát hành
+* Thông báo đẩy theo chuyên mục và bản tin sáng (H7), lệnh điều khiển Telegram (H6 tầng 3).
+* Thêm nguồn mở rộng, từng nguồn một sau khi kiểm tra điều khoản.
+* Đăng nhập, đồng bộ bookmark, phân tích người dùng (H8).
+* Cân nhắc LLM cho takeaways tin trong nước nếu TextRank chưa đủ tốt.
+
+---
+
+## 9. NHẬT KÝ QUYẾT ĐỊNH
+
+| Ngày | Quyết định |
 | :--- | :--- |
-| App | Kotlin, Jetpack Compose, Room, Retrofit/Ktor client |
-| Crawler | Python: `feedparser`, `trafilatura`, `networkx` (TextRank bằng regex + âm tiết; `underthesea` là dự phòng nâng cấp) |
-| Dịch và tóm lược quốc tế | Gemini Flash API |
-| Database | Cloudflare D1 |
-| API | Cloudflare Worker (TypeScript) |
-| Cron | GitHub Actions (private), sau này là VPS |
-
-Một repo private duy nhất:
-```
-/crawler   Python pipeline + workflow GitHub Actions
-/api       Cloudflare Worker + schema D1
-/android   App Android
-```
-
----
-
-## 6. LỘ TRÌNH
-
-### Giai đoạn 1: Lõi dữ liệu và API (Tuần 1–2)
-* [x] Kiểm tra RSS, robots.txt, điều khoản của 3 nguồn MVP.
-* [x] Tạo schema D1 và Worker API (`/feed`, `/articles/:id`, `/internal/ingest`).
-* [x] Crawler: đọc RSS, bỏ trùng, bóc nội dung bằng `trafilatura`.
-* [x] TextRank (regex + âm tiết) + heuristics cho VnExpress và Tuổi Trẻ; xem thử 50 bài để chỉnh trọng số (đánh giá xem có cần nâng cấp lên underthesea không).
-* [x] Workflow GitHub Actions theo lịch; đo số phút mỗi lượt.
-
-### Giai đoạn 2: App Android cơ bản (Tuần 3–4)
-* [x] Home Feed theo chuyên mục.
-* [x] Màn hình bài viết: takeaways, câu highlight tô màu theo loại, nút "Đọc bài gốc".
-* [x] Cache Room.
-
-### Giai đoạn 3: Tin quốc tế và mở rộng nguồn (Tuần 5–6)
-* [x] Pipeline Gemini Flash cho TechCrunch, có bước kiểm tra câu gốc.
-* [x] Song ngữ: chạm để xem câu tiếng Anh.
-* [ ] Thêm dần các nguồn mở rộng ở mục 4.
-* [ ] Tự xóa bài cũ hơn 60 ngày.
-
-### Giai đoạn 4: Kiểm thử và phát hành (Tuần 7)
-* [ ] Cảnh báo khi một nguồn không trả bài mới hoặc bóc nội dung lỗi.
-* [ ] Theo dõi hạn mức GitHub Actions, Workers, D1, Gemini.
-* [ ] Chuẩn bị hồ sơ Play Store: chính sách quyền riêng tư, khai báo app tin tức, ghi rõ nguồn từng bài, trang Giới thiệu có thông tin liên hệ.
-* [ ] Thử quy trình gỡ nguồn: tắt `is_active` và xác nhận bài biến mất khỏi API lẫn app.
-* [ ] Phát hành lên Google Play.
-
-### Sau MVP
-* Chuyển cron sang VPS, quét 15 phút/lần.
-* Cân nhắc dùng LLM cho takeaways tin trong nước nếu TextRank chưa đủ tốt.
-* Thông báo đẩy, tìm kiếm, bookmark.
+| 10/11/2026 | Giữ bài 7 ngày (thay vì 60 ngày) |
+| 10/11/2026 | Lịch cào làm lại theo giờ đọc: 5h–10h là giờ chính, đêm cào và dịch trước |
+| 10/11/2026 | Bài đã lưu lưu cục bộ, mã hóa, không phụ thuộc server |
+| 10/11/2026 | Giữ BBC, Meduza, Lenta trong bản đầu, đồng thời kiểm tra điều khoản |
+| 10/11/2026 | "Chuyện lạ" lấy từ chuyên mục có sẵn của từng báo |
+| 10/11/2026 | Phát hành bản đầu không có đăng nhập |
+| 10/11/2026 | Telegram bot cho admin; thông báo đẩy theo chuyên mục |
+| 10/11/2026 | Chuyển cron crawler từ GitHub Actions sang VPS |
+| 10/11/2026 | Thêm Muse (Meta) chạy song song với Gemini để giảm thời gian dịch |
+| 11/11/2026 | Tắt lịch GitHub Actions (chỉ còn chạy thủ công) |
