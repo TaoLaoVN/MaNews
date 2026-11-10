@@ -1,6 +1,7 @@
 import re
 import time
 import hashlib
+import html
 from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional
 from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
@@ -116,7 +117,8 @@ def fetch_feed_items(feed_url: str, max_items: int = 15, retries: int = 3) -> Li
     items = []
     for entry in feed.entries[:max_items]:
         link = getattr(entry, "link", None)
-        title = getattr(entry, "title", "").strip()
+        raw_title = getattr(entry, "title", "").strip()
+        title = html.unescape(raw_title).strip()
         if not link or not title:
             continue
 

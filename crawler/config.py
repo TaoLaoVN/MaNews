@@ -66,6 +66,48 @@ SOURCES = {
             "suc-khoe": "https://tuoitre.vn/rss/suc-khoe.rss",
         }
     },
+    "dantri": {
+        "id": "dantri",
+        "name": "Dân Trí",
+        "lang": "vi",
+        "feeds": {
+            "thoi-su": "https://dantri.com.vn/rss/thoi-su.rss",
+            "the-gioi": "https://dantri.com.vn/rss/the-gioi.rss",
+            "kinh-te": "https://dantri.com.vn/rss/kinh-doanh.rss",
+            "cong-nghe": "https://dantri.com.vn/rss/cong-nghe.rss",
+            "the-thao": "https://dantri.com.vn/rss/the-thao.rss",
+            "giai-tri": "https://dantri.com.vn/rss/giai-tri.rss",
+            "suc-khoe": "https://dantri.com.vn/rss/suc-khoe.rss",
+        }
+    },
+    "vietnamnet": {
+        "id": "vietnamnet",
+        "name": "VietnamNet",
+        "lang": "vi",
+        "feeds": {
+            "thoi-su": "https://vietnamnet.vn/rss/thoi-su.rss",
+            "the-gioi": "https://vietnamnet.vn/rss/the-gioi.rss",
+            "kinh-te": "https://vietnamnet.vn/rss/kinh-doanh.rss",
+            "cong-nghe": "https://vietnamnet.vn/rss/cong-nghe.rss",
+            "the-thao": "https://vietnamnet.vn/rss/the-thao.rss",
+            "giai-tri": "https://vietnamnet.vn/rss/giai-tri.rss",
+            "suc-khoe": "https://vietnamnet.vn/rss/suc-khoe.rss",
+        }
+    },
+    "thanhnien": {
+        "id": "thanhnien",
+        "name": "Thanh Niên",
+        "lang": "vi",
+        "feeds": {
+            "thoi-su": "https://thanhnien.vn/rss/thoi-su.rss",
+            "the-gioi": "https://thanhnien.vn/rss/the-gioi.rss",
+            "kinh-te": "https://thanhnien.vn/rss/kinh-te.rss",
+            "cong-nghe": "https://thanhnien.vn/rss/cong-nghe.rss",
+            "the-thao": "https://thanhnien.vn/rss/the-thao.rss",
+            "giai-tri": "https://thanhnien.vn/rss/giai-tri.rss",
+            "suc-khoe": "https://thanhnien.vn/rss/suc-khoe.rss",
+        }
+    },
     "techcrunch": {
         "id": "techcrunch",
         "name": "TechCrunch",

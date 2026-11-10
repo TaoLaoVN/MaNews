@@ -4,7 +4,8 @@ from typing import List, Dict
 from config import SOURCES, BATCH_SIZE
 from fetcher import fetch_feed_items, fetch_article
 from summarizer import extract_takeaways_and_highlights
-from ingest import check_existing_urls, push_articles_to_worker
+from ingest import check_existing_urls, push_articles_to_worker, fetch_recent_articles
+from cluster import cluster_articles
 from translator import run_translation_phase
 
 
@@ -121,16 +122,21 @@ def run_pipeline() -> int:
         }
         articles_to_ingest.append(article_dto)
 
-        # Batch push to Worker
-        if len(articles_to_ingest) >= BATCH_SIZE:
-            ok = push_articles_to_worker(articles_to_ingest)
-            if not ok:
-                overall_success = False
-            articles_to_ingest = []
+    # Step 4: Topic clustering & deduplication (12-hour window, Google News style grouping)
+    print(f"[Pipeline] Clustering {len(articles_to_ingest)} articles within 12-hour window...")
+    try:
+        recent_articles = fetch_recent_articles(hours=12)
+        clustered_articles = cluster_articles(articles_to_ingest, recent_articles, max_hours=12)
+    except Exception as e:
+        print(f"[Pipeline WARN] Clustering exception: {e}; falling back to standalone clusters")
+        clustered_articles = articles_to_ingest
+        for a in clustered_articles:
+            if "cluster_id" not in a:
+                a["cluster_id"] = a["id"]
 
-    # Push remaining articles
-    if articles_to_ingest:
-        ok = push_articles_to_worker(articles_to_ingest)
+    # Step 5: Push clustered articles to Worker
+    if clustered_articles:
+        ok = push_articles_to_worker(clustered_articles)
         if not ok:
             overall_success = False
 

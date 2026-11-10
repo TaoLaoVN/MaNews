@@ -35,6 +35,23 @@ def check_existing_urls(urls: List[str], api_url: str = WORKER_API_URL, key: str
     return existing_set
 
 
+def fetch_recent_articles(hours: int = 12, api_url: str = WORKER_API_URL, key: str = INGEST_KEY) -> List[Dict]:
+    """
+    Fetches articles published in the last N hours from D1 for topic clustering & deduplication.
+    """
+    try:
+        endpoint = f"{api_url.rstrip('/')}/internal/recent-articles"
+        headers = _headers(key)
+        resp = requests.get(endpoint, params={"hours": hours}, headers=headers, timeout=15)
+        if resp.status_code == 200:
+            return resp.json().get("articles", [])
+        print(f"[Cluster WARN] recent-articles returned {resp.status_code}")
+        return []
+    except Exception as e:
+        print(f"[Cluster WARN] could not fetch recent-articles: {e}")
+        return []
+
+
 def _headers(key: str) -> Dict[str, str]:
     return {"Content-Type": "application/json", "X-Ingest-Key": key}
 
