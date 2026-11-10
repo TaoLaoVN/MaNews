@@ -12,7 +12,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Translate
+import com.manews.app.data.local.FontSizeScale
+import com.manews.app.data.local.UserPreferences
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,6 +35,7 @@ import com.manews.app.data.local.ArticleLangMode
 import com.manews.app.data.local.HighlightEntity
 import com.manews.app.ui.common.ChromeCustomTabHelper
 import com.manews.app.ui.common.LangModeChip
+import com.manews.app.ui.common.categoryLabel
 import com.manews.app.ui.common.langDisplayName
 import com.manews.app.ui.common.langModeOriginalLabel
 import com.manews.app.ui.common.RelativeTimeFormatter
@@ -46,12 +52,15 @@ import com.manews.app.ui.theme.*
 @Composable
 fun ArticleDetailScreen(
     viewModel: ArticleDetailViewModel,
+    preferences: UserPreferences,
     onBackClick: () -> Unit,
     onOpenOriginal: (String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val langMode by viewModel.langMode.collectAsState()
     val context = LocalContext.current
+    val fontSize by preferences.fontSize.collectAsState()
+    val bookmarks by preferences.bookmarkIds.collectAsState()
     val articleWithHighlights = uiState.articleWithHighlights
     val article = articleWithHighlights?.article
 
@@ -74,6 +83,21 @@ fun ArticleDetailScreen(
                         )
                     }
                     if (article != null) {
+                        // Quick text-size cycle (Nhỏ -> Chuẩn -> Lớn) so readers need not leave the article
+                        IconButton(onClick = {
+                            val v = FontSizeScale.values()
+                            preferences.setFontSize(v[(fontSize.ordinal + 1) % v.size])
+                        }) {
+                            Icon(Icons.Default.TextFields, contentDescription = "Cỡ chữ: ${fontSize.title}")
+                        }
+                        val saved = article.id in bookmarks
+                        IconButton(onClick = { preferences.toggleBookmark(article.id) }) {
+                            Icon(
+                                if (saved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                contentDescription = if (saved) "Bỏ lưu bài viết" else "Lưu bài viết để đọc sau",
+                                tint = if (saved) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                            )
+                        }
                         IconButton(onClick = {
                             val sendIntent = Intent().apply {
                                 action = Intent.ACTION_SEND
@@ -128,7 +152,7 @@ fun ArticleDetailScreen(
                     .padding(paddingValues),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(color = RedPrimary)
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
         } else if (article == null) {
             Box(
@@ -176,7 +200,7 @@ fun ArticleDetailScreen(
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "• ${article.category}",
+                            text = "• ${categoryLabel(article.category)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
@@ -253,7 +277,7 @@ fun ArticleDetailScreen(
                                     Icon(
                                         imageVector = Icons.Default.ElectricBolt,
                                         contentDescription = null,
-                                        tint = RedPrimary,
+                                        tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -262,7 +286,7 @@ fun ArticleDetailScreen(
                                         style = MaterialTheme.typography.titleMedium.copy(
                                             fontWeight = FontWeight.Black,
                                             letterSpacing = 0.5.sp,
-                                            color = RedPrimary
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     )
                                 }
@@ -274,7 +298,7 @@ fun ArticleDetailScreen(
                                         Text(
                                             text = "• ",
                                             fontWeight = FontWeight.Bold,
-                                            color = RedPrimary,
+                                            color = MaterialTheme.colorScheme.primary,
                                             fontSize = 16.sp
                                         )
                                         Column {

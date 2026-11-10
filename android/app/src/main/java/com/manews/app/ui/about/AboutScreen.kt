@@ -7,6 +7,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Gavel
@@ -36,7 +38,6 @@ import androidx.compose.ui.unit.sp
 import com.manews.app.data.local.AppThemeMode
 import com.manews.app.data.local.FontSizeScale
 import com.manews.app.data.local.UserPreferences
-import com.manews.app.ui.theme.RedPrimary
 import com.manews.app.ui.theme.TextSecondary
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,6 +45,7 @@ import com.manews.app.ui.theme.TextSecondary
 fun AboutScreen(
     preferences: UserPreferences,
     onBackClick: () -> Unit,
+    onOpenSaved: () -> Unit,
     onOpenUrl: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -52,6 +54,7 @@ fun AboutScreen(
     val currentTheme by preferences.themeMode.collectAsState()
     val currentFontSize by preferences.fontSize.collectAsState()
     val isGridView by preferences.isGridView.collectAsState()
+    val savedCount = preferences.bookmarkIds.collectAsState().value.size
 
     Scaffold(
         topBar = {
@@ -84,7 +87,7 @@ fun AboutScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = RedPrimary.copy(alpha = 0.08f)
+                    containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
                 )
             ) {
                 Column(
@@ -95,7 +98,7 @@ fun AboutScreen(
                         text = "MaNews",
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            color = RedPrimary
+                            color = MaterialTheme.colorScheme.primary
                         )
                     )
                     Spacer(modifier = Modifier.height(4.dp))
@@ -116,6 +119,32 @@ fun AboutScreen(
                 }
             }
 
+            // Saved articles
+            Card(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSaved),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Bookmark,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Bài đã lưu ($savedCount)",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
+            }
+
             // Display Settings Section
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -129,7 +158,7 @@ fun AboutScreen(
                         Icon(
                             imageVector = Icons.Default.Settings,
                             contentDescription = null,
-                            tint = RedPrimary,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -320,7 +349,7 @@ private fun ExpandableCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = RedPrimary,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))

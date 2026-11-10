@@ -3,6 +3,8 @@ package com.manews.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 val RedPrimary = Color(0xFFD32F2F)
+/** Lighter red for dark backgrounds (contrast >= 4.5:1 on #0F172A). */
+val RedPrimaryDark = Color(0xFFEF5350)
 val RedDark = Color(0xFF9A0007)
 val SlateBackground = Color(0xFFF8FAFC)
 val SlateCard = Color(0xFFFFFFFF)

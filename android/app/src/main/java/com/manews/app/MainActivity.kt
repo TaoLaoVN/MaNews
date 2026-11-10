@@ -27,6 +27,7 @@ import com.manews.app.ui.detail.ArticleDetailViewModel
 import com.manews.app.ui.feed.FeedScreen
 import com.manews.app.ui.feed.FeedViewModel
 import com.manews.app.ui.navigation.Screen
+import com.manews.app.ui.saved.SavedScreen
 import com.manews.app.ui.theme.MaNewsTheme
 import com.manews.app.ui.web.WebViewScreen
 
@@ -96,6 +97,7 @@ class MainActivity : ComponentActivity() {
                                 )
                                 ArticleDetailScreen(
                                     viewModel = detailViewModel,
+                                    preferences = preferences,
                                     onBackClick = {
                                         navController.popBackStack()
                                     },
@@ -117,12 +119,25 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
 
+                            composable(Screen.Saved.route) {
+                                SavedScreen(
+                                    repository = repository,
+                                    preferences = preferences,
+                                    onBackClick = { navController.popBackStack() },
+                                    onArticleClick = { id ->
+                                        preferences.markRead(id)
+                                        navController.navigate(Screen.ArticleDetail.createRoute(id))
+                                    }
+                                )
+                            }
+
                             composable(Screen.About.route) {
                                 AboutScreen(
                                     preferences = preferences,
                                     onBackClick = {
                                         navController.popBackStack()
                                     },
+                                    onOpenSaved = { navController.navigate(Screen.Saved.route) },
                                     onOpenUrl = { url ->
                                         navController.navigate(Screen.Web.createRoute(url))
                                     }

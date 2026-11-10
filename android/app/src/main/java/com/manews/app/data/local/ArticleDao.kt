@@ -22,6 +22,9 @@ interface ArticleDao {
     @Query("SELECT * FROM articles WHERE (categoryId = :categoryId OR category = :categoryId) AND lang = :lang ORDER BY publishedAt DESC")
     fun getArticlesByCategoryAndLangFlow(categoryId: String, lang: String): Flow<List<ArticleEntity>>
 
+    @Query("SELECT * FROM articles WHERE id IN (:ids)")
+    suspend fun getArticlesByIds(ids: List<String>): List<ArticleEntity>
+
     @Transaction
     @Query("SELECT * FROM articles WHERE id = :id LIMIT 1")
     suspend fun getArticleWithHighlights(id: String): ArticleWithHighlights?

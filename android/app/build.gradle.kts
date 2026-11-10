@@ -105,6 +105,7 @@ dependencies {
 
     // Chrome Custom Tabs
     implementation(libs.androidx.browser)
+    implementation("androidx.webkit:webkit:1.12.1")
 
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)

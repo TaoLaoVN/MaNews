@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,8 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.viewinterop.AndroidView
-import com.manews.app.ui.theme.RedPrimary
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 
 /** Shows the original article inside the app. System back walks the page history first, then closes. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,11 +51,13 @@ fun WebViewScreen(
     onBackClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     var webView by remember { mutableStateOf<WebView?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var loading by remember { mutableStateOf(true) }
     var title by remember { mutableStateOf("") }
     var canGoBack by remember { mutableStateOf(false) }
+    var reader by remember { mutableStateOf(false) }
 
     BackHandler(enabled = canGoBack) { webView?.goBack() }
 
@@ -84,6 +90,22 @@ fun WebViewScreen(
                     },
                     actions = {
                         IconButton(onClick = {
+                            val v = webView ?: return@IconButton
+                            if (reader) {
+                                reader = false
+                                v.reload()
+                            } else {
+                                reader = true
+                                v.evaluateJavascript(readerScript(darkTheme), null)
+                            }
+                        }) {
+                            Icon(
+                                Icons.Default.MenuBook,
+                                contentDescription = if (reader) "Thoát chế độ đọc" else "Chế độ đọc (chỉ văn bản)",
+                                tint = if (reader) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                            )
+                        }
+                        IconButton(onClick = {
                             val current = webView?.url ?: url
                             runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(current)))
@@ -98,7 +120,7 @@ fun WebViewScreen(
                         LinearProgressIndicator(
                             progress = { progress },
                             modifier = Modifier.fillMaxWidth(),
-                            color = RedPrimary
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -118,6 +140,9 @@ fun WebViewScreen(
                     settings.setSupportZoom(true)
                     settings.builtInZoomControls = true
                     settings.displayZoomControls = false
+                    if (darkTheme && WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+                        WebSettingsCompat.setAlgorithmicDarkeningAllowed(settings, true)
+                    }
 
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -130,6 +155,7 @@ fun WebViewScreen(
 
                         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                             loading = true
+                            reader = false
                         }
 
                         override fun onPageFinished(view: WebView, url: String?) {
@@ -203,3 +229,49 @@ private const val COOKIE_BANNER_JS = """
   } catch (e) {}
 })();
 """
+
+/**
+ * Reader mode: keeps only the main article text (title, headings, paragraphs, images) in a clean,
+ * large-type layout. Picks <article>/<main>, or else the element holding the most paragraph text.
+ */
+private fun readerScript(dark: Boolean): String {
+    val bg = if (dark) "#0F172A" else "#FFFFFF"
+    val fg = if (dark) "#E2E8F0" else "#0F172A"
+    return """
+(function () {
+  try {
+    var root = document.querySelector('article') || document.querySelector('[role=main]') || document.querySelector('main');
+    if (!root || root.querySelectorAll('p').length < 2) {
+      var best = null, bestLen = 0;
+      document.querySelectorAll('div, section').forEach(function (e) {
+        var len = 0;
+        e.querySelectorAll(':scope > p').forEach(function (p) { len += (p.innerText || '').length; });
+        if (len > bestLen) { bestLen = len; best = e; }
+      });
+      if (best) root = best;
+    }
+    if (!root) return;
+    var out = '';
+    var h1 = document.querySelector('h1');
+    if (h1) out += '<h1>' + h1.innerText.replace(/</g, '&lt;') + '</h1>';
+    root.querySelectorAll('h2, h3, p, li, blockquote, img').forEach(function (n) {
+      if (n.tagName === 'IMG') {
+        var src = n.currentSrc || n.src;
+        if (src && n.naturalWidth > 200) out += '<img src="' + src + '">';
+        return;
+      }
+      var t = (n.innerText || '').trim();
+      if (t.length < 2) return;
+      t = t.replace(/</g, '&lt;');
+      var tag = n.tagName.toLowerCase();
+      out += (tag === 'li' ? '<p>• ' : '<' + tag + '>') + t + (tag === 'li' ? '</p>' : '</' + tag + '>');
+    });
+    if (out.length < 200) return;
+    document.documentElement.innerHTML = '<head><meta name="viewport" content="width=device-width,initial-scale=1"><style>' +
+      'body{margin:0;padding:16px 18px 48px;background:$bg;color:$fg;font:19px/1.65 sans-serif;word-wrap:break-word}' +
+      'h1{font-size:26px;line-height:1.3}h2,h3{line-height:1.35}img{max-width:100%;height:auto;border-radius:8px}' +
+      'blockquote{margin:12px 0;padding-left:12px;border-left:3px solid #EF5350}</style></head><body>' + out + '</body>';
+  } catch (e) {}
+})();
+"""
+}

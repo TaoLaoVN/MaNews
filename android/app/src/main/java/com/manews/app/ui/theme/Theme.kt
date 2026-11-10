@@ -16,6 +16,8 @@ private val LightColorScheme = lightColorScheme(
     onPrimary = SlateCard,
     primaryContainer = Color(0xFFFFEBEE),
     onPrimaryContainer = Color(0xFFB71C1C),
+    secondaryContainer = Color(0xFFFFEBEE),
+    onSecondaryContainer = Color(0xFFB71C1C),
     background = SlateBackground,
     onBackground = TextPrimary,
     surface = SlateCard,
@@ -25,10 +27,12 @@ private val LightColorScheme = lightColorScheme(
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = RedPrimary,
-    onPrimary = SlateCard,
+    primary = RedPrimaryDark,
+    onPrimary = Color(0xFF2B0A0C),
     primaryContainer = Color(0xFF3B1F22),
     onPrimaryContainer = Color(0xFFFFCDD2),
+    secondaryContainer = Color(0xFF3B1F22),
+    onSecondaryContainer = Color(0xFFFFCDD2),
     background = SlateBackgroundDark,
     onBackground = TextPrimaryDark,
     surface = SlateCardDark,

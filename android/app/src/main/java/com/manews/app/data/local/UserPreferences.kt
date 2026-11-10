@@ -58,6 +58,28 @@ class UserPreferences(context: Context) {
         _readIds.value = readList.toSet()
     }
 
+    // Saved ("read later") article ids, newest first
+    private val bookmarkList = ArrayList<String>(
+        (prefs.getString(KEY_BOOKMARKS, "") ?: "").split(',').filter { it.isNotBlank() }
+    )
+    private val _bookmarkIds = MutableStateFlow<List<String>>(bookmarkList.toList())
+    val bookmarkIds: StateFlow<List<String>> = _bookmarkIds.asStateFlow()
+
+    fun toggleBookmark(id: String) {
+        if (!bookmarkList.remove(id)) bookmarkList.add(0, id)
+        prefs.edit().putString(KEY_BOOKMARKS, bookmarkList.joinToString(",")).apply()
+        _bookmarkIds.value = bookmarkList.toList()
+    }
+
+    private val _dockHintSeen = MutableStateFlow(prefs.getBoolean(KEY_DOCK_HINT_SEEN, false))
+    val dockHintSeen: StateFlow<Boolean> = _dockHintSeen.asStateFlow()
+
+    fun markDockHintSeen() {
+        if (_dockHintSeen.value) return
+        prefs.edit().putBoolean(KEY_DOCK_HINT_SEEN, true).apply()
+        _dockHintSeen.value = true
+    }
+
     private fun loadLangMode(): ArticleLangMode {
         val name = prefs.getString(KEY_LANG_MODE, ArticleLangMode.VI.name)
         return try {
@@ -119,6 +141,8 @@ class UserPreferences(context: Context) {
         private const val KEY_FONT_SIZE = "font_size"
         private const val KEY_IS_GRID_VIEW = "is_grid_view"
         private const val KEY_LANG_MODE = "article_lang_mode"
+        private const val KEY_BOOKMARKS = "bookmark_article_ids"
+        private const val KEY_DOCK_HINT_SEEN = "dock_hint_seen"
         private const val KEY_READ_IDS = "read_article_ids"
         private const val MAX_READ_IDS = 1000
     }

@@ -49,6 +49,13 @@ class NewsRepository(
         }
     }
 
+    /** Cached articles for the given ids, in the order of [ids] (ids no longer cached are skipped). */
+    suspend fun getArticlesByIds(ids: List<String>): List<ArticleEntity> {
+        if (ids.isEmpty()) return emptyList()
+        val byId = ids.chunked(500).flatMap { dao.getArticlesByIds(it) }.associateBy { it.id }
+        return ids.mapNotNull { byId[it] }
+    }
+
     suspend fun refreshFeed(
         category: String? = null,
         scope: NewsScope = NewsScope.ALL

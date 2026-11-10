@@ -50,6 +50,7 @@ import com.manews.app.data.local.UserPreferences
 import com.manews.app.data.repository.NewsScope
 import androidx.compose.ui.graphics.Color
 import com.manews.app.ui.common.LangModeChip
+import com.manews.app.ui.common.categoryLabel
 import com.manews.app.ui.common.MachineTranslations
 import com.manews.app.ui.common.RelativeTimeFormatter
 import com.manews.app.ui.common.Shown
@@ -59,7 +60,6 @@ import com.manews.app.ui.common.langModeOriginalLabel
 import com.manews.app.ui.common.shown
 import com.manews.app.ui.common.takeawayPairs
 import com.manews.app.ui.common.titlePair
-import com.manews.app.ui.theme.RedPrimary
 import com.manews.app.ui.theme.TextSecondary
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,6 +78,11 @@ fun FeedScreen(
     val themeMode by preferences.themeMode.collectAsState()
     val fontSize by preferences.fontSize.collectAsState()
     val coroutineScope = rememberCoroutineScope()
+    val hintSeen by preferences.dockHintSeen.collectAsState()
+    // Auto-dismiss the long-press hint after a few seconds
+    LaunchedEffect(hintSeen) {
+        if (!hintSeen) { kotlinx.coroutines.delay(6000); preferences.markDockHintSeen() }
+    }
 
     // Dock hides while scrolling down (reading) and returns on scroll up or at the top
     var dockVisible by remember { mutableStateOf(true) }
@@ -147,7 +152,7 @@ fun FeedScreen(
                         text = "MaNews",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.Black,
-                            color = RedPrimary,
+                            color = MaterialTheme.colorScheme.primary,
                             fontSize = 20.sp
                         )
                     )
@@ -217,7 +222,7 @@ fun FeedScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(color = RedPrimary)
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
             } else if (uiState.articles.isEmpty()) {
                 Box(
@@ -273,7 +278,7 @@ fun FeedScreen(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(24.dp),
                                     strokeWidth = 2.dp,
-                                    color = RedPrimary
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -315,7 +320,7 @@ fun FeedScreen(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(24.dp),
                                     strokeWidth = 2.dp,
-                                    color = RedPrimary
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -348,6 +353,8 @@ fun FeedScreen(
                 val v = FontSizeScale.values()
                 preferences.setFontSize(v[(fontSize.ordinal + 1) % v.size])
             },
+            showHint = !hintSeen && uiState.articles.isNotEmpty(),
+            onHintDismiss = { preferences.markDockHintSeen() },
             modifier = Modifier.fillMaxSize()
         )
       }
@@ -378,7 +385,7 @@ fun CategoryTabs(
                         text = category.name,
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) RedPrimary else TextSecondary
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else TextSecondary
                         ),
                         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                     )
@@ -386,7 +393,7 @@ fun CategoryTabs(
                         modifier = Modifier
                             .height(2.dp)
                             .fillMaxWidth()
-                            .background(if (isSelected) RedPrimary else Color.Transparent)
+                            .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
                     )
                 }
             }
@@ -469,7 +476,7 @@ fun ArticleCard(
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "• ${article.category}",
+                    text = "• ${categoryLabel(article.category)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
@@ -537,7 +544,7 @@ fun ArticleCard(
                             Row(modifier = Modifier.padding(vertical = 2.dp)) {
                                 Text(
                                     text = "• ",
-                                    color = RedPrimary,
+                                    color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp
                                 )

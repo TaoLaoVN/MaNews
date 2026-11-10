@@ -12,17 +12,22 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -33,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +66,7 @@ private val ButtonSize = 48.dp
 private val PillPadding = 6.dp
 private val PillHeight = ButtonSize + PillPadding * 2
 private const val FanRadius = 104f
+private const val IdleCollapseMs = 4000L
 private val FanAngles = listOf(140f, 90f, 40f)
 
 private val SOURCES = listOf(NewsScope.DOMESTIC, NewsScope.INTERNATIONAL, NewsScope.RUSSIA)
@@ -93,11 +100,22 @@ fun FloatingDock(
     onCycleTheme: () -> Unit,
     fontSize: FontSizeScale,
     onCycleFont: () -> Unit,
+    showHint: Boolean = false,
+    onHintDismiss: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var fan by remember { mutableStateOf<Fan?>(null) }
     var shown by remember { mutableStateOf(Fan.SOURCE) }
-    fun open(f: Fan) { shown = f; fan = f }
+    // After a few idle seconds the pill shrinks to a small round button; tapping it brings the dock back
+    var collapsed by remember { mutableStateOf(false) }
+    LaunchedEffect(visible, fan, scope, collapsed) {
+        if (visible && fan == null && !collapsed) {
+            kotlinx.coroutines.delay(IdleCollapseMs)
+            collapsed = true
+        }
+    }
+    LaunchedEffect(visible) { if (!visible) collapsed = false }
+    fun open(f: Fan) { shown = f; fan = f; onHintDismiss() }
 
     val onSource = scope in SOURCES
     val shownSource = if (onSource) scope else NewsScope.DOMESTIC
@@ -168,6 +186,18 @@ fun FloatingDock(
             targetValue = if (visible || fan != null) 0.dp else 140.dp,
             label = "dockHide"
         )
+        if (fan == null && !collapsed) {
+            val bg = MaterialTheme.colorScheme.background
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(PillHeight + 40.dp)
+                    .navigationBarsPadding()
+                    .offset(y = hideOffset)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, bg.copy(alpha = 0.92f))))
+            )
+        }
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -211,12 +241,35 @@ fun FloatingDock(
                 }
             }
 
+            if (showHint && fan == null && visible && !collapsed) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.inverseSurface,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = -(PillHeight + 8.dp))
+                        .clickable { onHintDismiss() }
+                ) {
+                    Text(
+                        "Nhấn giữ một nút để mở menu nhanh",
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = !collapsed || fan != null,
+                enter = fadeIn() + scaleIn(initialScale = 0.4f),
+                exit = fadeOut() + scaleOut(targetScale = 0.4f),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
             Surface(
                 shape = CircleShape,
                 shadowElevation = 10.dp,
                 tonalElevation = 0.dp,
-                color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.align(Alignment.BottomCenter)
+                color = MaterialTheme.colorScheme.surface
             ) {
                 Row(
                     modifier = Modifier.padding(PillPadding),
@@ -236,7 +289,7 @@ fun FloatingDock(
                         modifier = Modifier.pointerInput(Unit) {
                             detectTapGestures(onTap = { fan = null; sourceTap() }, onLongPress = { open(Fan.SOURCE) })
                         }
-                    ) { tint -> SourceIcon(shownSource, tint) }
+                    ) { tint -> if (onSource) SourceIcon(shownSource, tint) else Icon(Icons.Default.Public, contentDescription = null, tint = tint) }
 
                     DockButton(
                         selected = false,
@@ -245,6 +298,29 @@ fun FloatingDock(
                             detectTapGestures(onTap = { settingsTap() }, onLongPress = { open(Fan.SETTINGS) })
                         }
                     ) { tint -> Icon(Icons.Default.Settings, contentDescription = null, tint = tint) }
+                }
+            }
+            }
+
+            AnimatedVisibility(
+                visible = collapsed && fan == null,
+                enter = fadeIn() + scaleIn(initialScale = 0.4f),
+                exit = fadeOut() + scaleOut(targetScale = 0.4f),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    shadowElevation = 8.dp,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .clickable { collapsed = false }
+                        .semantics { contentDescription = "Mở thanh điều hướng" }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Menu, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
         }
@@ -269,12 +345,12 @@ private fun DockButton(
         modifier = Modifier
             .size(ButtonSize)
             .clip(CircleShape)
-            .background(if (selected) RedPrimary.copy(alpha = 0.14f) else Color.Transparent)
+            .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent)
             .then(modifier)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
-        content(if (selected) RedPrimary else TextSecondary)
+        content(if (selected) MaterialTheme.colorScheme.primary else TextSecondary)
     }
 }
 
