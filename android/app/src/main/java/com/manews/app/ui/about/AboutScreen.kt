@@ -35,7 +35,7 @@ fun AboutScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Giới thiệu", style = MaterialTheme.typography.titleMedium) },
+                title = { Text("Cài đặt", style = MaterialTheme.typography.titleMedium) },
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(
@@ -98,25 +98,24 @@ fun AboutScreen(
             AboutSectionCard(
                 icon = Icons.Default.Info,
                 title = "Về ứng dụng",
-                content = "MaNews giúp độc giả nắm bắt thông tin quan trọng nhất chỉ trong 30 giây với các điểm tóm tắt cô đọng (key takeaways) và các câu trích dẫn, số liệu nổi bật. Ứng dụng vận hành với kiến trúc tối ưu không lưu trữ toàn văn bài viết và luôn tôn trọng bản quyền của các tòa soạn báo."
+                content = "MaNews giúp bạn nắm bắt tin tức quan trọng nhất chỉ trong 30 giây. Mỗi bài viết được tóm tắt thành những ý chính cô đọng, kèm theo trích dẫn và số liệu nổi bật — giúp bạn hiểu nhanh mà không bỏ sót thông tin."
             )
 
             // Copyright and Fair Use
             AboutSectionCard(
                 icon = Icons.Default.Shield,
                 title = "Cam kết bản quyền & Sử dụng hợp lý",
-                content = "• MaNews không sao chép hay lưu trữ toàn bộ nội dung bài viết.\n" +
-                        "• Dung lượng trích đoạn hiển thị nghiêm ngặt dưới 25% tổng số câu của tác phẩm gốc.\n" +
-                        "• Ghi rõ nguồn gốc báo chí, tác giả và thời gian phát hành.\n" +
-                        "• Mỗi bài viết đều có nút 'Đọc bài gốc' mở trực tiếp liên kết nguồn qua Chrome Custom Tabs để tôn trọng độc giả và lượt truy cập của tòa soạn."
+                content = "• MaNews chỉ hiển thị phần tóm tắt ngắn gọn, không sao chép toàn bộ bài viết gốc.\n" +
+                        "• Luôn ghi rõ nguồn báo, tên tác giả và thời gian đăng.\n" +
+                        "• Mỗi bài đều có nút \"Đọc bài gốc\" để bạn xem đầy đủ trên trang báo chính thức."
             )
 
             // Takedown policy
             AboutSectionCard(
                 icon = Icons.Default.Gavel,
                 title = "Chính sách gỡ nội dung & Hủy nguồn",
-                content = "Nếu cơ quan báo chí hoặc chủ sở hữu bản quyền không muốn nguồn tin xuất hiện trên MaNews hoặc có khiếu nại về nội dung, xin vui lòng gửi email về $contactEmail.\n\n" +
-                        "Chúng tôi cam kết sẽ xử lý trong vòng 24 giờ kể từ khi nhận được yêu cầu: nguồn tin sẽ được hủy kích hoạt (is_active = 0) và ứng dụng sẽ tự động xóa sạch toàn bộ các bài viết liên quan khỏi bộ nhớ đệm thiết bị của người dùng."
+                content = "Nếu tòa soạn hoặc tác giả muốn gỡ nội dung khỏi MaNews, vui lòng gửi email cho chúng tôi tại $contactEmail.\n\n" +
+                        "Chúng tôi cam kết xử lý yêu cầu trong vòng 24 giờ. Nội dung liên quan sẽ được gỡ hoàn toàn khỏi ứng dụng."
             )
 
             // Contact
