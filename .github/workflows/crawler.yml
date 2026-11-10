@@ -1,26 +1,8 @@
 name: MaNews Crawler
 
 on:
-  schedule:
-    # Lịch quét giờ Việt Nam (UTC+7), chính xác 24 lượt/ngày:
-    # 1. Giờ cao điểm (16 lượt, 30 phút/lần tại phút lẻ :07 và :37):
-    # - 6h00 - 9h00 VN   -> 23:07, 23:37, 00:07, 00:37, 01:07, 01:37 UTC
-    # - 11h30 - 13h30 VN -> 04:37, 05:07, 05:37, 06:07 UTC
-    # - 18h00 - 21h00 VN -> 11:07, 11:37, 12:07, 12:37, 13:07, 13:37 UTC
-    - cron: '7,37 23,0,1 * * *'
-    - cron: '37 4 * * *'
-    - cron: '7,37 5 * * *'
-    - cron: '7 6 * * *'
-    - cron: '7,37 11,12,13 * * *'
-
-    # 2. Giờ thấp điểm (8 lượt, 2 giờ/lần tại phút lẻ :07 và :37):
-    # - 01h07, 03h07, 05h07 VN -> 18:07, 20:07, 22:07 UTC
-    # - 09h37 VN               -> 02:37 UTC
-    # - 14h37, 16h37 VN        -> 07:37, 09:37 UTC
-    # - 21h37, 23h07 VN        -> 14:37, 16:07 UTC
-    - cron: '7 18,20,22,16 * * *'
-    - cron: '37 2,7,9,14 * * *'
-
+  # Lịch quét tự động đã chuyển sang cron trên VPS; workflow này chỉ còn chạy thủ công
+  # (dự phòng khi VPS gặp sự cố). Bật lại bằng cách thêm khối `schedule:` ở đây.
   workflow_dispatch: # Cho phép kích hoạt thủ công từ GitHub UI
 
 # Never run two crawls at once: overlapping runs could both spend the same Gemini quota.
