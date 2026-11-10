@@ -14,19 +14,25 @@ VI_STOPWORDS = {
 }
 
 # Regex patterns
+# Abbreviations: strictly uppercase formal titles & institutions, followed by space and name/word.
+# Explicitly excludes currency units (USD, VND) or common words (tr.) so sentence-ending periods are never swallowed.
 RE_ABBREVIATIONS = re.compile(
-    r'\b(TP|ThS|TS|GS|PGS|BS|HĐND|UBND|VND|USD|NXB|TT|BT|TAND|VKSND|BQP|BCA|BTC|tr)\.',
-    re.IGNORECASE
+    r'\b(TP|ThS|TS|GS|PGS|BS|HĐND|UBND|NXB|BT|TAND|VKSND|BQP|BCA|BTC)\.(?=\s+[\p{Lu}\p{Ll}])'
 )
 
-# Multi-letter person initials (e.g., L.V.H., N.V.A., T.T.)
-RE_MULTI_INITIALS = re.compile(r'\b(\p{Lu})\.(?:\s*\p{Lu}\.)+')
+# Multi-letter person initials:
+# 1. At sentence boundary (e.g. "N.V.A. Công an"): preserve final period for splitting
+RE_MULTI_INITIALS_END = re.compile(r'\b((?:\p{Lu}\.\s*)+)(\p{Lu})\.(\s*)(?=\p{Lu}|$|\n)')
+# 2. Mid-sentence multi-initials (e.g. "L.V.H. được điều trị"): mask all periods
+RE_MULTI_INITIALS_MID = re.compile(r'\b(\p{Lu})\.(?:\s*\p{Lu}\.)+')
+
 # Single initial in the middle of a sentence (e.g. "ông A. cho biết")
 RE_SINGLE_INITIAL_MID = re.compile(r'\b(ông|bà|anh|chị|cháu|bé|người bệnh)\s+(\p{Lu})\.(\s+\p{Ll})', re.IGNORECASE)
 
 RE_DECIMAL_NUMBER = re.compile(r'\b\d+([.,]\d+)+\b')
 
-# Whitelist of known locations for fixing glued VnExpress location stamps
+# Whitelist of known locations for fixing glued VnExpress location stamps.
+# Excludes single-syllable names (Anh, Mỹ, Nga, Đức, Pháp, Huế) to prevent corrupting names like "Đức Phúc" or "Anh Tuấn".
 KNOWN_LOCATIONS = {
     "Hà Nội", "TP HCM", "Hải Phòng", "Đà Nẵng", "Cần Thơ", "Quảng Ngãi", "Tây Ninh",
     "Bình Định", "Khánh Hòa", "Quảng Ninh", "Lâm Đồng", "Đồng Nai", "Bình Dương",
@@ -34,21 +40,24 @@ KNOWN_LOCATIONS = {
     "Thái Bình", "Nam Định", "Ninh Bình", "Hà Nam", "Vĩnh Phúc", "Phú Thọ",
     "Thái Nguyên", "Lạng Sơn", "Cao Bằng", "Bắc Kạn", "Tuyên Quang", "Hà Giang",
     "Lào Cai", "Yên Bái", "Điện Biên", "Lai Châu", "Sơn La", "Hòa Bình",
-    "Hà Tĩnh", "Quảng Bình", "Quảng Trị", "Thừa Thiên Huế", "Huế", "Quảng Nam",
+    "Hà Tĩnh", "Quảng Bình", "Quảng Trị", "Thừa Thiên Huế", "Quảng Nam",
     "Bình Thuận", "Ninh Thuận", "Phú Yên", "Kon Tum", "Gia Lai", "Đắk Lắk",
-    "Đắk Nông", "Bình Phước", "Bà Rịa - Vũng Tàu", "Long An", "Tiền Giang",
-    "Bến Tre", "Trà Vinh", "Vĩnh Long", "Đồng Tháp", "An Giang", "Kiên Giang",
-    "Hậu Giang", "Sóc Trăng", "Bạc Liêu", "Cà Mau",
+    "Đắk Nông", "Bình Phước", "Bà Rịa - Vũng Tàu", "Vũng Tàu", "Phú Quốc",
+    "Long An", "Tiền Giang", "Bến Tre", "Trà Vinh", "Vĩnh Long", "Đồng Tháp",
+    "An Giang", "Kiên Giang", "Hậu Giang", "Sóc Trăng", "Bạc Liêu", "Cà Mau",
     "Thượng Hải", "Bắc Kinh", "Washington", "New York", "Tokyo", "Seoul",
     "London", "Paris", "Berlin", "Moscow", "Moskva", "Bangkok", "Singapore",
-    "Mỹ", "Trung Quốc", "Nga", "Anh", "Pháp", "Đức", "Nhật Bản", "Hàn Quốc",
-    "Ukraine", "Israel", "Iran", "Gaza"
+    "Trung Quốc", "Nhật Bản", "Hàn Quốc", "Ukraine", "Israel", "Iran", "Gaza"
 }
 LOCATIONS_PATTERN = "|".join(re.escape(loc) for loc in sorted(KNOWN_LOCATIONS, key=len, reverse=True))
 RE_LOCATION_GLUE = re.compile(rf'^({LOCATIONS_PATTERN})([A-ZĐÀ-Ỹ])')
 
 # Terminal punctuation: sentence MUST end in ., ?, !, or … (optionally followed by quote or bracket)
 RE_VALID_END = re.compile(r'[.?!…]["”\')]*$')
+
+# Valid start: sentence MUST begin with an uppercase letter or digit (optionally preceded by opening quote/bracket)
+# Drops uncapitalized fragments or list continuation clauses
+RE_VALID_START = re.compile(r'^[“"«\'‘\(\[]*[\p{Lu}\d]')
 
 # Precise metric regex: Requires word boundaries for short units like 'm', 'km', 'ha', 'kg'
 RE_METRIC = re.compile(
@@ -79,10 +88,18 @@ RE_PHOTO_CAPTION = re.compile(
 )
 
 
+def is_quote_balanced(s: str) -> bool:
+    """Checks whether double quotes and guillemets are properly paired."""
+    double_quotes = s.count('"') + s.count('“') + s.count('”')
+    guillemets = s.count('«') + s.count('»')
+    return (double_quotes % 2 == 0) and (guillemets % 2 == 0)
+
+
 def clean_sentence(text: str) -> str:
-    """Strips photo credits, cleans glued whitelisted location stamps, and normalizes spacing."""
+    """Strips photo credits, cleans glued whitelisted location stamps, leading bullet dashes, and normalizes spacing."""
     text = RE_PHOTO_CAPTION.sub('', text).strip()
     text = RE_LOCATION_GLUE.sub(r'\1 - \2', text)
+    text = re.sub(r'^[-–—•*]\s*', '', text)
     return re.sub(r'\s+', ' ', text).strip()
 
 
@@ -90,8 +107,10 @@ def split_sentences_vi(text: str, title: Optional[str] = None) -> List[str]:
     """
     Splits Vietnamese text into clean sentences.
     - Operates paragraph by paragraph to prevent cross-paragraph quote bleeding.
-    - Preserves multi-initials (L.V.H.) and decimals.
+    - Preserves multi-initials (L.V.H.) mid-sentence while splitting at sentence boundary (N.V.A. Công an).
     - Preserves single initials in mid-sentence while splitting correctly at sentence end.
+    - Enforces balanced quotation marks to prevent half-cut quotes.
+    - Requires valid uppercase/digit starting character (drops uncapitalized fragments).
     - Requires valid terminal punctuation (.?!…).
     - Drops article title and boilerplate.
     """
@@ -101,7 +120,16 @@ def split_sentences_vi(text: str, title: Optional[str] = None) -> List[str]:
     # 1. Mask decimals and abbreviations
     text_masked = RE_DECIMAL_NUMBER.sub(lambda m: m.group(0).replace('.', '<DOT>'), text)
     text_masked = RE_ABBREVIATIONS.sub(lambda m: m.group(0).replace('.', '<DOT>'), text_masked)
-    text_masked = RE_MULTI_INITIALS.sub(lambda m: m.group(0).replace('.', '<DOT>'), text_masked)
+
+    # Mask multi-letter person initials
+    def repl_multi_end(m):
+        prefix = m.group(1).replace('.', '<DOT>')
+        last_letter = m.group(2)
+        space = m.group(3)
+        return f'{prefix}{last_letter}.{space}'
+
+    text_masked = RE_MULTI_INITIALS_END.sub(repl_multi_end, text_masked)
+    text_masked = RE_MULTI_INITIALS_MID.sub(lambda m: m.group(0).replace('.', '<DOT>'), text_masked)
     text_masked = RE_SINGLE_INITIAL_MID.sub(lambda m: f"{m.group(1)} {m.group(2)}<DOT>{m.group(3)}", text_masked)
 
     # 2. Process paragraph by paragraph to isolate quote scope
@@ -115,17 +143,12 @@ def split_sentences_vi(text: str, title: Optional[str] = None) -> List[str]:
             p_clean = piece.strip()
             if not p_clean:
                 continue
-            if buffer:
-                # Limit merge to 220 characters max to prevent runaway sentences
-                if len(buffer) + len(p_clean) > 220:
-                    cleaned_pieces.append(buffer)
-                    buffer = p_clean
-                else:
-                    buffer += " " + p_clean
-            else:
-                buffer = p_clean
+            buffer = (buffer + " " + p_clean) if buffer else p_clean
 
-            quotes_count = buffer.count('"') + buffer.count('“') + buffer.count('”')
+            quotes_count = (
+                buffer.count('"') + buffer.count('“') + buffer.count('”')
+                + buffer.count('«') + buffer.count('»')
+            )
             if quotes_count % 2 == 0:
                 cleaned_pieces.append(buffer)
                 buffer = ""
@@ -144,6 +167,14 @@ def split_sentences_vi(text: str, title: Optional[str] = None) -> List[str]:
 
         # Must have valid terminal punctuation
         if not RE_VALID_END.search(s_cleaned):
+            continue
+
+        # Must start with uppercase letter, digit, or opening quote/bracket (rejects lowercase fragments)
+        if not RE_VALID_START.search(s_cleaned):
+            continue
+
+        # Must have balanced quotation marks (rejects broken quote halves)
+        if not is_quote_balanced(s_cleaned):
             continue
 
         if len(s_cleaned) < 25:

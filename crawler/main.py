@@ -37,7 +37,8 @@ def run_pipeline() -> int:
                 print(f"[Pipeline ERROR] Feed {feed_url} error: {e}")
 
         if source_count == 0:
-            print(f"[Pipeline ERROR] Source {src_info['name']} returned ZERO articles across all feeds!")
+            print(f"[Pipeline FATAL] Source {src_info['name']} returned ZERO articles across all feeds!")
+            raise RuntimeError(f"Source {src_info['name']} returned ZERO articles across all feeds")
 
     print(f"[Pipeline] Found {len(raw_feed_items)} total candidates across all feeds.")
 

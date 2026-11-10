@@ -1,6 +1,7 @@
 import re
+import time
 import hashlib
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Dict, List, Optional
 from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
 import feedparser
@@ -8,6 +9,9 @@ import requests
 import trafilatura
 from dateutil import parser as date_parser
 from config import USER_AGENT, REQUEST_TIMEOUT
+
+# Vietnam Standard Time (UTC+7) for naive timestamps from Vietnamese news RSS (e.g. Tuổi Trẻ)
+VN_TIMEZONE = timezone(timedelta(hours=7))
 
 
 def normalize_url(url: str) -> str:
@@ -51,10 +55,10 @@ def parse_published_at(entry) -> str:
         try:
             dt = date_parser.parse(date_str)
             if not dt.tzinfo:
-                dt = dt.replace(tzinfo=timezone.utc)
-            else:
-                dt = dt.astimezone(timezone.utc)
-            return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+                # Naive timestamps from Vietnamese feeds (e.g. Tuổi Trẻ) are in Vietnam time (UTC+7)
+                dt = dt.replace(tzinfo=VN_TIMEZONE)
+            dt_utc = dt.astimezone(timezone.utc)
+            return dt_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
         except Exception:
             pass
 
@@ -68,22 +72,34 @@ def generate_article_id(url: str) -> str:
     return f"a_{h}"
 
 
-def fetch_feed_items(feed_url: str, max_items: int = 15) -> List[Dict]:
+def fetch_feed_items(feed_url: str, max_items: int = 15, retries: int = 3) -> List[Dict]:
     """
     Fetches and parses an RSS feed URL via requests for reliable network & headers handling.
+    Includes retries with backoff for transient CDN/network glitches.
     """
     headers = {
         "User-Agent": USER_AGENT,
         "Accept": "application/rss+xml, application/xml, text/xml, */*"
     }
+    resp = None
+    for attempt in range(1, retries + 1):
+        try:
+            resp = requests.get(feed_url, headers=headers, timeout=REQUEST_TIMEOUT)
+            if resp.status_code == 200:
+                break
+            print(f"[Feed WARN] Attempt {attempt}/{retries}: HTTP {resp.status_code} for {feed_url}")
+        except Exception as e:
+            print(f"[Feed EXCEPTION] Attempt {attempt}/{retries}: Error fetching {feed_url}: {e}")
+        if attempt < retries:
+            time.sleep(1.5)
+
+    if not resp or resp.status_code != 200:
+        return []
+
     try:
-        resp = requests.get(feed_url, headers=headers, timeout=REQUEST_TIMEOUT)
-        if resp.status_code != 200:
-            print(f"[Feed WARN] HTTP {resp.status_code} for {feed_url}")
-            return []
         feed = feedparser.parse(resp.content)
     except Exception as e:
-        print(f"[Feed EXCEPTION] Error fetching {feed_url}: {e}")
+        print(f"[Feed EXCEPTION] Error parsing feed content for {feed_url}: {e}")
         return []
 
     items = []
