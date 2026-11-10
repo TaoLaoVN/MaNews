@@ -33,7 +33,8 @@ import com.manews.app.data.local.ArticleEntity
 import com.manews.app.data.local.ArticleLangMode
 import com.manews.app.data.local.UserPreferences
 import com.manews.app.data.repository.NewsScope
-import com.manews.app.ui.common.LangModeSwitch
+import androidx.compose.ui.graphics.Color
+import com.manews.app.ui.common.LangModeChip
 import com.manews.app.ui.common.MachineTranslations
 import com.manews.app.ui.common.RelativeTimeFormatter
 import com.manews.app.ui.common.Shown
@@ -87,66 +88,69 @@ fun FeedScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "MaNews",
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Black,
-                                    color = RedPrimary,
-                                    fontSize = 20.sp
-                                )
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer
-                            ) {
-                                Text(
-                                    text = "30s",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
+            // Compact bar (44dp instead of the 64dp TopAppBar, no tagline) to leave room for articles
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .height(44.dp)
+                        .padding(start = 16.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "MaNews",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Black,
+                            color = RedPrimary,
+                            fontSize = 20.sp
+                        )
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
                         Text(
-                            text = "Đọc tin trọng tâm trong 30 giây",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = TextSecondary,
-                                fontSize = 11.sp
-                            )
+                            text = "30s",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                         )
                     }
-                },
-                actions = {
-                    IconButton(onClick = { preferences.toggleGridView() }) {
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    // International / Russian news: one-tap original | VI | bilingual switch
+                    if (uiState.selectedScope == NewsScope.INTERNATIONAL || uiState.selectedScope == NewsScope.RUSSIA) {
+                        LangModeChip(
+                            mode = langMode,
+                            onModeSelected = { viewModel.setLangMode(it) },
+                            originalLabel = langModeOriginalLabel(uiState.selectedScope.lang)
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                    }
+                    IconButton(onClick = { preferences.toggleGridView() }, modifier = Modifier.size(40.dp)) {
                         Icon(
                             imageVector = if (isGridView) Icons.Default.ViewList else Icons.Default.GridView,
                             contentDescription = if (isGridView) "Chuyển sang dạng danh sách" else "Chuyển sang dạng lưới",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    IconButton(onClick = { viewModel.refresh() }) {
+                    IconButton(onClick = { viewModel.refresh() }, modifier = Modifier.size(40.dp)) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
                             contentDescription = "Làm mới",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    IconButton(onClick = onAboutClick) {
+                    IconButton(onClick = onAboutClick, modifier = Modifier.size(40.dp)) {
                         Icon(
                             imageVector = Icons.Default.Settings,
                             contentDescription = "Cài đặt",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
+                }
+            }
         }
     ) { paddingValues ->
         Column(
@@ -167,22 +171,16 @@ fun FeedScreen(
                 onScopeSelected = { viewModel.selectScope(it) }
             )
 
-            // International / Russian news: fast original | VI | bilingual switch
-            if (uiState.selectedScope == NewsScope.INTERNATIONAL || uiState.selectedScope == NewsScope.RUSSIA) {
-                val scopeLang = uiState.selectedScope.lang
-                LangModeSwitch(
-                    mode = langMode,
-                    onModeSelected = { viewModel.setLangMode(it) },
-                    originalLabel = langModeOriginalLabel(scopeLang)
+            // Only shown when the on-device language pack could not be downloaded
+            if ((uiState.selectedScope == NewsScope.INTERNATIONAL || uiState.selectedScope == NewsScope.RUSSIA) &&
+                langMode != ArticleLangMode.EN && uiState.machineTranslationUnavailable
+            ) {
+                Text(
+                    text = "Chưa tải được gói dịch trên máy (cần mạng ở lần đầu). Tạm hiển thị ${langDisplayName(uiState.selectedScope.lang)}.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
                 )
-                if (langMode != ArticleLangMode.EN && uiState.machineTranslationUnavailable) {
-                    Text(
-                        text = "Chưa tải được gói dịch trên máy (cần mạng ở lần đầu). Tạm hiển thị ${langDisplayName(scopeLang)}.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
-                    )
-                }
             }
 
             // Progress Indicator during initial refresh
@@ -295,27 +293,36 @@ fun CategoryTabs(
     selectedCategory: String,
     onCategorySelected: (String) -> Unit
 ) {
-    ScrollableTabRow(
-        selectedTabIndex = categories.indexOfFirst { it.id == selectedCategory }.coerceAtLeast(0),
-        edgePadding = 12.dp,
-        containerColor = MaterialTheme.colorScheme.surface,
-        divider = {}
-    ) {
-        categories.forEach { category ->
-            val isSelected = category.id == selectedCategory
-            Tab(
-                selected = isSelected,
-                onClick = { onCategorySelected(category.id) },
-                text = {
+    // Compact tabs (~36dp instead of 48dp): text + a 2dp underline on the selected one
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 6.dp)
+        ) {
+            items(categories, key = { it.id }) { category ->
+                val isSelected = category.id == selectedCategory
+                Column(
+                    modifier = Modifier
+                        .clickable { onCategorySelected(category.id) }
+                        .padding(horizontal = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
                         text = category.name,
-                        style = MaterialTheme.typography.titleMedium.copy(
+                        style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             color = if (isSelected) RedPrimary else TextSecondary
-                        )
+                        ),
+                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(2.dp)
+                            .fillMaxWidth()
+                            .background(if (isSelected) RedPrimary else Color.Transparent)
                     )
                 }
-            )
+            }
         }
     }
 }
@@ -328,8 +335,8 @@ fun ScopeFilterBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 12.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         FilterChip(
             selected = selectedScope == NewsScope.ALL,

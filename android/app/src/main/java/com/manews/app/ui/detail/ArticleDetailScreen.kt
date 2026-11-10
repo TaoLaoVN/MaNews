@@ -29,7 +29,7 @@ import coil.compose.AsyncImage
 import com.manews.app.data.local.ArticleLangMode
 import com.manews.app.data.local.HighlightEntity
 import com.manews.app.ui.common.ChromeCustomTabHelper
-import com.manews.app.ui.common.LangModeSwitch
+import com.manews.app.ui.common.LangModeChip
 import com.manews.app.ui.common.langDisplayName
 import com.manews.app.ui.common.langModeOriginalLabel
 import com.manews.app.ui.common.RelativeTimeFormatter
@@ -64,6 +64,14 @@ fun ArticleDetailScreen(
                     }
                 },
                 actions = {
+                    // International article: one-tap original | VI | bilingual switch (no toolbar row of its own)
+                    if (article != null && article.isForeign()) {
+                        LangModeChip(
+                            mode = langMode,
+                            onModeSelected = { viewModel.setLangMode(it) },
+                            originalLabel = langModeOriginalLabel(article.lang)
+                        )
+                    }
                     if (article != null) {
                         IconButton(onClick = {
                             val sendIntent = Intent().apply {
@@ -199,34 +207,18 @@ fun ArticleDetailScreen(
                     }
                 }
 
-                // International article: fast EN | VI | bilingual switch
-                if (isEnglish) {
+                // One short note while the Vietnamese comes from the on-device translator
+                if (isEnglish && langMode != ArticleLangMode.EN && !article.hasGeminiTranslation()) {
                     item {
-                        Column {
-                            LangModeSwitch(
-                                mode = langMode,
-                                onModeSelected = { viewModel.setLangMode(it) },
-                                modifier = Modifier.padding(horizontal = 0.dp),
-                                originalLabel = langModeOriginalLabel(article.lang)
-                            )
-                            if (langMode != ArticleLangMode.EN) {
-                                val note = when {
-                                    article.hasGeminiTranslation() -> null
-                                    uiState.machineTranslationUnavailable ->
-                                        "Chưa tải được gói dịch trên máy (cần mạng ở lần đầu). Tạm hiển thị ${langDisplayName(article.lang)}."
-                                    else ->
-                                        "Bản dịch tự động trên máy, sẽ được thay bằng bản dịch chất lượng cao khi sẵn sàng."
-                                }
-                                if (note != null) {
-                                    Text(
-                                        text = note,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        }
+                        Text(
+                            text = if (uiState.machineTranslationUnavailable) {
+                                "Chưa tải được gói dịch trên máy (cần mạng lần đầu), tạm hiển thị ${langDisplayName(article.lang)}."
+                            } else {
+                                "Dịch tự động trên máy, sẽ thay bằng bản chất lượng cao khi sẵn sàng."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
                     }
                 }
 

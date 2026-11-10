@@ -1,16 +1,16 @@
 package com.manews.app.ui.common
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.manews.app.data.local.ArticleEntity
 import com.manews.app.data.local.ArticleLangMode
@@ -67,31 +67,26 @@ fun ArticleEntity.textsNeedingMachineTranslation(includeAllTakeaways: Boolean): 
     return listOf(title) + if (includeAllTakeaways) takeaways else takeaways.take(2)
 }
 
-/** Fast EN | VI | Song ngữ switch. */
+/**
+ * Compact language switch for the top bar: shows the current mode (EN/RU | VI | Song ngữ) and a single tap
+ * moves to the next one, so switching stays fast without a toolbar row of its own.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LangModeSwitch(
+fun LangModeChip(
     mode: ArticleLangMode,
     onModeSelected: (ArticleLangMode) -> Unit,
     modifier: Modifier = Modifier,
     originalLabel: String = "EN"
 ) {
     val modes = ArticleLangMode.entries
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.Center
-    ) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            modes.forEachIndexed { index, item ->
-                SegmentedButton(
-                    selected = item == mode,
-                    onClick = { onModeSelected(item) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                    label = { Text(if (item == ArticleLangMode.EN) originalLabel else item.title) }
-                )
-            }
-        }
-    }
+    val next = modes[(modes.indexOf(mode) + 1) % modes.size]
+    val label = if (mode == ArticleLangMode.EN) originalLabel else mode.title
+    FilterChip(
+        selected = true,
+        onClick = { onModeSelected(next) },
+        modifier = modifier.semantics { contentDescription = "Ngôn ngữ hiển thị: $label. Chạm để đổi" },
+        leadingIcon = { Icon(Icons.Default.Translate, contentDescription = null, modifier = Modifier.size(16.dp)) },
+        label = { Text(label, maxLines = 1) }
+    )
 }

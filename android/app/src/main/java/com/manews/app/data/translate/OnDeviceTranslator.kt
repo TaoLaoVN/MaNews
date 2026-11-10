@@ -5,6 +5,7 @@ import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
 import com.google.mlkit.common.model.DownloadConditions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
@@ -44,6 +45,8 @@ class OnDeviceTranslator {
                 translatorFor(lang).downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
                 synchronized(ready) { ready.add(lang) }
                 true
+            } catch (e: CancellationException) {
+                throw e // a cancelled job is not a download failure
             } catch (_: Exception) {
                 false
             }
@@ -56,6 +59,8 @@ class OnDeviceTranslator {
         if (!ensureModel(lang)) return null
         return try {
             translatorFor(lang).translate(text).await().takeIf { it.isNotBlank() }
+        } catch (e: CancellationException) {
+            throw e // keep coroutine cancellation working (a newer translation job replaces this one)
         } catch (_: Exception) {
             null
         }

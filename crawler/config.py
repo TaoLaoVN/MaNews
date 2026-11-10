@@ -24,7 +24,8 @@ def _env_float(name: str, default: float) -> float:
 # Defaults are deliberately conservative. Use a FREE-tier key (a billed key turns overruns into charges).
 # GEMINI_API_KEY may contain several keys, one per line. Limits below apply to EACH key.
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-2.5-flash-lite"
+# gemini-2.5-flash-lite is no longer served to new users (HTTP 404); Google points to gemini-3.5-flash-lite.
+GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
 GEMINI_RPM = _env_int("GEMINI_RPM", 5)                      # requests per minute allowed for the model
 GEMINI_RPD = _env_int("GEMINI_RPD", 100)                    # requests per day allowed for the model
 GEMINI_RPD_USAGE_RATIO = _env_float("GEMINI_RPD_USAGE_RATIO", 0.8)  # never plan to use more than this share of RPD

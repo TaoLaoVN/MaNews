@@ -153,8 +153,13 @@ class NewsRepository(
             if (hit != null) onEach(text, hit) else missing.add(text)
         }
 
+        if (missing.isEmpty()) return true
+        // "Unavailable" means the language pack is missing. One sentence failing to translate is not that:
+        // skip it (it keeps its original text) and carry on with the rest.
+        if (!onDeviceTranslator.ensureModel(lang)) return false
+
         for (text in missing) {
-            val translated = onDeviceTranslator.translate(text, lang) ?: return false
+            val translated = onDeviceTranslator.translate(text, lang) ?: continue
             translationDao.insert(TranslationEntity(key = sha256(text), text = translated))
             onEach(text, translated)
         }
