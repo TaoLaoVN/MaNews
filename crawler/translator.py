@@ -235,10 +235,11 @@ def _call_gemini(articles: List[Dict], guard: QuotaGuard) -> Optional[List[Dict]
             try:
                 text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
                 data = json.loads(text)
-                return data if isinstance(data, list) else None
+                return data if isinstance(data, list) else []
             except Exception as e:
+                # An answer arrived but is unusable: [] (not None) so every article in the batch counts as a failure.
                 print(f"[Translate WARN] unparsable Gemini response: {type(e).__name__}")
-                return None
+                return []
         if resp.status_code == 429:
             print(f"[Translate] {ks.label}: Gemini returned 429 (quota). It is done for today; trying another key.")
             guard.mark_exhausted(ks)
@@ -304,7 +305,7 @@ def run_translation_phase(api_url: str = cfg.WORKER_API_URL, key: str = cfg.INGE
         return 0
 
     limit = min(WORKER_PENDING_LIMIT, guard.run_budget * max(1, cfg.GEMINI_BATCH_ARTICLES))
-    pending = ingest.fetch_pending_translation(limit, api_url, key)
+    pending = ingest.fetch_pending_translation(limit, api_url, key, max_failures=cfg.GEMINI_MAX_ARTICLE_FAILURES)
     # Short news briefs (common for Russian wires) have takeaways but no highlights; they are still translated.
     pending = [a for a in pending if a.get("takeaways")]
     if not pending:
@@ -321,11 +322,14 @@ def run_translation_phase(api_url: str = cfg.WORKER_API_URL, key: str = cfg.INGE
             continue
 
         by_id = {r.get("id"): r for r in results if isinstance(r, dict)}
-        upgraded = [to_ingest_dto(a, by_id[a["id"]]) for a in batch
-                    if a["id"] in by_id and validate_translation(a, by_id[a["id"]])]
-        skipped = len(batch) - len(upgraded)
-        if skipped:
-            print(f"[Translate WARN] {skipped} translation(s) failed validation; they stay untranslated.")
+        ok = [a for a in batch if a["id"] in by_id and validate_translation(a, by_id[a["id"]])]
+        upgraded = [to_ingest_dto(a, by_id[a["id"]]) for a in ok]
+        failed_ids = [a["id"] for a in batch if a not in ok]
+        if failed_ids:
+            # Gemini answered but not usably for these articles: count it so they are skipped after a few tries.
+            # (Quota/network failures never reach here: they are not the article's fault.)
+            print(f"[Translate WARN] {len(failed_ids)} translation(s) failed validation; they stay untranslated.")
+            ingest.report_translation_failures(failed_ids, api_url, key)
         if upgraded and ingest.push_articles_to_worker(upgraded, api_url, key):
             done += len(upgraded)
 

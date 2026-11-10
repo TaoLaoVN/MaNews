@@ -186,19 +186,32 @@ export default {
         }
         const limit = Math.min(Math.max(1, parseInt(url.searchParams.get('limit') || '10', 10) || 10), 30);
 
-        const pendingRes = await env.DB.prepare(
+        // Articles whose Gemini translation already failed `max_failures` times are left alone, so a
+        // few stubborn articles cannot keep eating quota (and block newer ones) on every run.
+        const maxFailures = Math.min(Math.max(1, parseInt(url.searchParams.get('max_failures') || '3', 10) || 3), 10);
+
+        type PendingRow = {
+          id: string; url: string; source_id: string; category_id: string; title: string;
+          thumbnail: string | null; lang: string; published_at: string; takeaways: string;
+        };
+        const baseSql = (failureFilter: string) =>
           `SELECT a.id, a.url, a.source_id, a.category_id, a.title, a.thumbnail, a.lang,
                   a.published_at, a.takeaways
            FROM articles a
            JOIN sources s ON a.source_id = s.id
            WHERE a.lang IN ('en', 'ru') AND a.title_original IS NULL AND s.is_active = 1
-             AND a.takeaways != '[]' AND a.takeaways != ''
+             AND a.takeaways != '[]' AND a.takeaways != ''${failureFilter}
            ORDER BY a.published_at DESC
-           LIMIT ?`
-        ).bind(limit).all<{
-          id: string; url: string; source_id: string; category_id: string; title: string;
-          thumbnail: string | null; lang: string; published_at: string; takeaways: string;
-        }>();
+           LIMIT ?`;
+
+        let pendingRes;
+        try {
+          pendingRes = await env.DB.prepare(baseSql(' AND a.translate_failures < ?'))
+            .bind(maxFailures, limit).all<PendingRow>();
+        } catch {
+          // translate_failures column not migrated yet: still serve pending articles (no failure cap).
+          pendingRes = await env.DB.prepare(baseSql('')).bind(limit).all<PendingRow>();
+        }
 
         const rows = pendingRes.results || [];
         const hMap: Record<string, { text: string; type: string }[]> = {};
@@ -226,6 +239,31 @@ export default {
             highlights: hMap[r.id] || [],
           })),
         });
+      }
+
+      // 2b'. Count a failed Gemini translation attempt per article (Internal, protected).
+      if (path === '/internal/translation-failed' && request.method === 'POST') {
+        if (!isAuthorized(request, env)) {
+          return jsonResponse({ error: 'Unauthorized: Invalid or missing X-Ingest-Key' }, 401);
+        }
+        const body = (await request.json()) as { ids?: unknown };
+        const ids = Array.isArray(body?.ids)
+          ? body.ids.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 64).slice(0, 30)
+          : [];
+        if (ids.length === 0) {
+          return jsonResponse({ error: 'ids (non-empty string array) required' }, 400);
+        }
+        try {
+          const ph = ids.map(() => '?').join(',');
+          await env.DB.prepare(
+            `UPDATE articles SET translate_failures = translate_failures + 1
+             WHERE id IN (${ph}) AND title_original IS NULL`
+          ).bind(...ids).run();
+          return jsonResponse({ success: true, counted: ids.length });
+        } catch (e) {
+          // Column not migrated yet; the crawler treats this as "no failure tracking available".
+          return jsonResponse({ error: 'translate_failures unavailable', detail: String(e) }, 503);
+        }
       }
 
       // 2c. Gemini daily quota ledger (Internal, protected). The crawler runs on stateless CI,

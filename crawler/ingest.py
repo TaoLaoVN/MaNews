@@ -39,12 +39,14 @@ def _headers(key: str) -> Dict[str, str]:
     return {"Content-Type": "application/json", "X-Ingest-Key": key}
 
 
-def fetch_pending_translation(limit: int, api_url: str = WORKER_API_URL, key: str = INGEST_KEY) -> List[Dict]:
-    """English articles in D1 that still have no Gemini translation (newest first). [] on any failure."""
+def fetch_pending_translation(limit: int, api_url: str = WORKER_API_URL, key: str = INGEST_KEY,
+                              max_failures: int = 3) -> List[Dict]:
+    """Foreign-language articles in D1 without a Gemini translation yet (newest first), skipping articles whose
+    translation already failed `max_failures` times. [] on any failure."""
     try:
         resp = requests.get(
             f"{api_url.rstrip('/')}/internal/pending-translation",
-            params={"limit": limit}, headers=_headers(key), timeout=15,
+            params={"limit": limit, "max_failures": max_failures}, headers=_headers(key), timeout=15,
         )
         if resp.status_code != 200:
             print(f"[Translate WARN] pending-translation returned {resp.status_code}")
@@ -53,6 +55,23 @@ def fetch_pending_translation(limit: int, api_url: str = WORKER_API_URL, key: st
     except Exception as e:
         print(f"[Translate WARN] pending-translation failed: {e}")
         return []
+
+
+def report_translation_failures(ids: List[str], api_url: str = WORKER_API_URL, key: str = INGEST_KEY) -> bool:
+    """Counts one failed Gemini attempt for each article id (after enough failures an article is skipped)."""
+    if not ids:
+        return True
+    try:
+        resp = requests.post(
+            f"{api_url.rstrip('/')}/internal/translation-failed",
+            json={"ids": ids[:30]}, headers=_headers(key), timeout=15,
+        )
+        if resp.status_code != 200:
+            print(f"[Translate WARN] translation-failed returned {resp.status_code} (failure tracking unavailable)")
+        return resp.status_code == 200
+    except Exception as e:
+        print(f"[Translate WARN] could not report translation failures: {e}")
+        return False
 
 
 def get_gemini_usage(day: str, api_url: str = WORKER_API_URL, key: str = INGEST_KEY,

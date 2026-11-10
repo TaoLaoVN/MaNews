@@ -259,6 +259,50 @@ class TranslationTests(Base):
         used = {c.kwargs["headers"]["x-goog-api-key"] for c in post.call_args_list}
         self.assertEqual(used, {SECRET_A, SECRET_B})
 
+    def run_phase(self, arts, post_effect):
+        """Runs the whole phase with every network call mocked; returns (done, report_mock, fetch_mock)."""
+        with mock.patch("ingest.get_gemini_usage", return_value={"calls": 0, "exhausted": False}), \
+             mock.patch("ingest.add_gemini_usage", return_value=True), \
+             mock.patch("ingest.fetch_pending_translation", return_value=arts) as fetch, \
+             mock.patch("ingest.push_articles_to_worker", return_value=True), \
+             mock.patch("ingest.report_translation_failures", return_value=True) as report, \
+             mock.patch("translator.time.sleep"), \
+             mock.patch("translator.requests.post", side_effect=post_effect):
+            done = translator.run_translation_phase("http://w", "k")
+        return done, report, fetch
+
+    def test_failed_validation_is_reported_and_good_ones_are_not(self):
+        arts = [{**SRC, "id": "a_ok"}, {**SRC, "id": "a_bad"}]
+        reply = [{**GOOD_TR, "id": "a_ok"}, {**GOOD_TR, "id": "a_bad", "takeaways": ["wrong count"]}]
+        done, report, _ = self.run_phase(arts, [gemini_ok(reply)])
+        self.assertEqual(done, 1)
+        report.assert_called_once_with(["a_bad"], "http://w", "k")
+
+    def test_article_missing_from_answer_is_reported(self):
+        arts = [{**SRC, "id": "a_1"}, {**SRC, "id": "a_2"}]
+        done, report, _ = self.run_phase(arts, [gemini_ok([{**GOOD_TR, "id": "a_1"}])])
+        self.assertEqual(done, 1)
+        report.assert_called_once_with(["a_2"], "http://w", "k")
+
+    def test_unusable_answer_reports_the_whole_batch(self):
+        arts = [{**SRC, "id": "a_1"}, {**SRC, "id": "a_2"}]
+        broken = mock.Mock(status_code=200)
+        broken.json.return_value = {"candidates": [{"content": {"parts": [{"text": "not json"}]}}]}
+        done, report, _ = self.run_phase(arts, [broken])
+        self.assertEqual(done, 0)
+        report.assert_called_once_with(["a_1", "a_2"], "http://w", "k")
+
+    def test_quota_or_server_errors_are_not_counted_against_articles(self):
+        arts = [{**SRC, "id": "a_1"}]
+        done, report, _ = self.run_phase(arts, [mock.Mock(status_code=429, text="")])
+        self.assertEqual(done, 0)
+        report.assert_not_called()
+
+    def test_failure_cap_is_sent_to_the_worker(self):
+        with mock.patch.object(cfg, "GEMINI_MAX_ARTICLE_FAILURES", 2):
+            _, _, fetch = self.run_phase([{**SRC}], [gemini_ok([GOOD_TR])])
+        self.assertEqual(fetch.call_args.kwargs["max_failures"], 2)
+
     def test_no_api_key_makes_no_requests(self):
         with mock.patch.object(cfg, "GEMINI_API_KEY", " \n "), \
              mock.patch("translator.requests.post") as post:

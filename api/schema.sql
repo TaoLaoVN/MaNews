@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS articles (
     published_at TEXT NOT NULL,
     takeaways TEXT NOT NULL, -- JSON array: ["..."]
     takeaways_original TEXT, -- JSON array of English originals when takeaways is a Gemini translation
+    translate_failures INTEGER NOT NULL DEFAULT 0, -- failed Gemini attempts; article skipped after a few
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

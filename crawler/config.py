@@ -32,6 +32,7 @@ GEMINI_MAX_CALLS_PER_RUN = _env_int("GEMINI_MAX_CALLS_PER_RUN", 4)  # hard cap o
 GEMINI_BATCH_ARTICLES = _env_int("GEMINI_BATCH_ARTICLES", 3)        # articles translated per request
 GEMINI_MAX_INPUT_CHARS = _env_int("GEMINI_MAX_INPUT_CHARS", 12000)  # input size cap per request
 GEMINI_TIMEOUT = _env_int("GEMINI_TIMEOUT", 45)
+GEMINI_MAX_ARTICLE_FAILURES = _env_int("GEMINI_MAX_ARTICLE_FAILURES", 3)  # skip an article after this many failed tries
 CRAWLER_RUNS_PER_DAY = 24  # matches the cron schedule; used to split the daily budget if the ledger is unavailable
 
 # Sources configuration
