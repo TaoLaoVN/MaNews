@@ -1,0 +1,51 @@
+export type HighlightType = 'lead' | 'quote' | 'metric' | 'general';
+
+export interface HighlightItem {
+  text: string;
+  text_original?: string | null;
+  type: HighlightType;
+}
+
+export interface IngestArticle {
+  id: string;
+  url: string;
+  source_id: string;
+  category_id: string;
+  title: string;
+  title_original?: string | null;
+  thumbnail?: string | null;
+  lang: string;
+  published_at: string;
+  takeaways: string[];
+  highlights: HighlightItem[];
+}
+
+export interface IngestRequest {
+  articles: IngestArticle[];
+}
+
+export interface ArticleDTO {
+  id: string;
+  url: string;
+  title: string;
+  title_original: string | null;
+  source: string;
+  source_id: string;
+  category: string;
+  lang: string;
+  thumbnail: string | null;
+  published_at: string;
+  takeaways: string[];
+  highlights?: HighlightItem[];
+}
+
+export interface FeedResponse {
+  articles: ArticleDTO[];
+  next_cursor: string | null;
+  active_sources: string[];
+}
+
+export interface Env {
+  DB: D1Database;
+  INGEST_KEY?: string;
+}

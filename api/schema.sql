@@ -1,0 +1,63 @@
+-- MaNews Schema Cloudflare D1 (SQLite)
+
+CREATE TABLE IF NOT EXISTS sources (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    rss_url TEXT NOT NULL,
+    lang TEXT NOT NULL DEFAULT 'vi',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS categories (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    order_index INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS articles (
+    id TEXT PRIMARY KEY,
+    url TEXT NOT NULL UNIQUE,
+    source_id TEXT NOT NULL REFERENCES sources(id),
+    category_id TEXT NOT NULL REFERENCES categories(id),
+    title TEXT NOT NULL,
+    title_original TEXT,
+    thumbnail TEXT,
+    lang TEXT NOT NULL DEFAULT 'vi',
+    published_at TEXT NOT NULL,
+    takeaways TEXT NOT NULL, -- JSON array: ["..."]
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS highlights (
+    id TEXT PRIMARY KEY,
+    article_id TEXT NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    text_original TEXT,
+    type TEXT NOT NULL, -- 'lead', 'quote', 'metric', 'general'
+    order_index INTEGER NOT NULL DEFAULT 0
+);
+
+-- Indexes for fast querying & feed cursor pagination
+CREATE INDEX IF NOT EXISTS idx_articles_published ON articles(published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_articles_cat_published ON articles(category_id, published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_articles_source ON articles(source_id);
+CREATE INDEX IF NOT EXISTS idx_highlights_article ON highlights(article_id, order_index ASC);
+CREATE INDEX IF NOT EXISTS idx_sources_active ON sources(is_active);
+
+-- Seed Categories
+INSERT OR IGNORE INTO categories (id, name, order_index) VALUES
+    ('thoi-su', 'Thời sự', 1),
+    ('the-gioi', 'Thế giới', 2),
+    ('kinh-te', 'Kinh tế', 3),
+    ('cong-nghe', 'Công nghệ', 4),
+    ('the-thao', 'Thể thao', 5),
+    ('giai-tri', 'Giải trí', 6),
+    ('suc-khoe', 'Sức khỏe', 7);
+
+-- Seed MVP Sources
+INSERT OR IGNORE INTO sources (id, name, url, rss_url, lang, is_active) VALUES
+    ('vnexpress', 'VnExpress', 'https://vnexpress.net', 'https://vnexpress.net/rss/tin-moi-nhat.rss', 'vi', 1),
+    ('tuoitre', 'Tuổi Trẻ', 'https://tuoitre.vn', 'https://tuoitre.vn/rss/tin-moi-nhat.rss', 'vi', 1),
+    ('techcrunch', 'TechCrunch', 'https://techcrunch.com', 'https://techcrunch.com/feed/', 'en', 1);

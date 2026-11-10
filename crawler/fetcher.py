@@ -1,0 +1,127 @@
+import re
+import hashlib
+from datetime import datetime, timezone
+from typing import Dict, List, Optional
+from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
+import feedparser
+import requests
+import trafilatura
+from dateutil import parser as date_parser
+from config import USER_AGENT, REQUEST_TIMEOUT
+
+
+def normalize_url(url: str) -> str:
+    """
+    Normalizes article URL by stripping tracking queries and fragments.
+    """
+    if not url:
+        return ""
+    parsed = urlparse(url.strip())
+    # Filter out common marketing/tracking parameters
+    ignored_params = {"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"}
+    query_items = [(k, v) for k, v in parse_qsl(parsed.query) if k.lower() not in ignored_params]
+    new_query = urlencode(query_items)
+    # Rebuild URL without fragment and with cleaned query
+    return urlunparse((parsed.scheme, parsed.netloc, parsed.path, parsed.params, new_query, ""))
+
+
+def extract_thumbnail_from_entry(entry) -> Optional[str]:
+    """
+    Attempts to extract thumbnail URL from RSS feed entry.
+    """
+    # 1. Media content / enclosure
+    if hasattr(entry, "media_content") and entry.media_content:
+        for media in entry.media_content:
+            if "image" in media.get("type", "") or media.get("medium") == "image":
+                return media.get("url")
+
+    if hasattr(entry, "enclosures") and entry.enclosures:
+        for enc in entry.enclosures:
+            if "image" in enc.get("type", ""):
+                return enc.get("href")
+
+    # 2. Parse from summary / description HTML (VnExpress & TuoiTre put <img> in description)
+    html_content = getattr(entry, "summary", "") or getattr(entry, "description", "")
+    if html_content:
+        match = re.search(r'<img[^>]+src=["\']([^"\']+)["\']', html_content, re.IGNORECASE)
+        if match:
+            return match.group(1)
+
+    return None
+
+
+def parse_published_at(entry) -> str:
+    """
+    Parses published date from RSS entry and converts to ISO 8601 UTC string.
+    """
+    date_str = getattr(entry, "published", None) or getattr(entry, "updated", None)
+    if date_str:
+        try:
+            dt = date_parser.parse(date_str)
+            if not dt.tzinfo:
+                dt = dt.replace(tzinfo=timezone.utc)
+            else:
+                dt = dt.astimezone(timezone.utc)
+            return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        except Exception:
+            pass
+
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def generate_article_id(url: str) -> str:
+    """
+    Generates a deterministic unique ID based on normalized URL.
+    """
+    norm = normalize_url(url)
+    h = hashlib.sha256(norm.encode("utf-8")).hexdigest()[:12]
+    return f"a_{h}"
+
+
+def fetch_feed_items(feed_url: str, max_items: int = 15) -> List[Dict]:
+    """
+    Fetches and parses an RSS feed URL.
+    """
+    headers = {"User-Agent": USER_AGENT}
+    feed = feedparser.parse(feed_url, request_headers=headers)
+    items = []
+
+    for entry in feed.entries[:max_items]:
+        link = getattr(entry, "link", None)
+        title = getattr(entry, "title", "").strip()
+        if not link or not title:
+            continue
+
+        clean_url = normalize_url(link)
+        thumbnail = extract_thumbnail_from_entry(entry)
+        published_at = parse_published_at(entry)
+
+        items.append({
+            "id": generate_article_id(clean_url),
+            "url": clean_url,
+            "title": title,
+            "thumbnail": thumbnail,
+            "published_at": published_at,
+        })
+
+    return items
+
+
+def fetch_article_content(url: str) -> Optional[str]:
+    """
+    Downloads webpage via requests and extracts clean article body using trafilatura.
+    """
+    headers = {"User-Agent": USER_AGENT}
+    try:
+        resp = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
+        if resp.status_code != 200:
+            return None
+        text = trafilatura.extract(
+            resp.text,
+            include_comments=False,
+            include_tables=False,
+            no_fallback=False
+        )
+        return text.strip() if text else None
+    except Exception as e:
+        return None
