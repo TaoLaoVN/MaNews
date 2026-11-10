@@ -55,9 +55,13 @@ RE_LOCATION_GLUE = re.compile(rf'^({LOCATIONS_PATTERN})([A-ZĐÀ-Ỹ])')
 # Terminal punctuation: sentence MUST end in ., ?, !, or … (optionally followed by quote or bracket)
 RE_VALID_END = re.compile(r'[.?!…]["”\')]*$')
 
-# Valid start: sentence MUST begin with an uppercase letter or digit (optionally preceded by opening quote/bracket)
-# Drops uncapitalized fragments or list continuation clauses
-RE_VALID_START = re.compile(r'^[“"«\'‘\(\[]*[\p{Lu}\d]')
+# Valid start: sentence MUST begin with an uppercase letter, digit, or camelCase brand (e.g. iPhone, eVTOL)
+# (optionally preceded by opening quote/bracket). Drops uncapitalized fragments or list continuation clauses.
+RE_VALID_START = re.compile(r'^[“"«\'‘\(\[]*([\p{Lu}\d]|[a-z]\p{Lu})')
+
+# Inch unit: number followed by double quote (e.g. 6,7" or 55")
+# Converted to typographic double prime (″) to prevent collision with quotation marks
+RE_INCH_UNIT = re.compile(r'(\b\d+(?:[.,]\d+)?)"(?!\w)')
 
 # Precise metric regex: Requires word boundaries for short units like 'm', 'km', 'ha', 'kg'
 RE_METRIC = re.compile(
@@ -116,6 +120,9 @@ def split_sentences_vi(text: str, title: Optional[str] = None) -> List[str]:
     """
     if not text:
         return []
+
+    # 0. Convert inch unit double quotes (e.g. 6,7") to double prime (″) to prevent quote unbalance
+    text = RE_INCH_UNIT.sub(r'\1″', text)
 
     # 1. Mask decimals and abbreviations
     text_masked = RE_DECIMAL_NUMBER.sub(lambda m: m.group(0).replace('.', '<DOT>'), text)
