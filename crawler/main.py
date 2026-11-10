@@ -55,10 +55,37 @@ def run_pipeline() -> int:
         time.sleep(0.5)  # Polite delay between requests to same publisher
 
         if not body or len(body) < 150:
+            # Register ignored article in D1 with empty takeaways so check-urls skips it next time
+            articles_to_ingest.append({
+                "id": item["id"],
+                "url": url,
+                "source_id": item["source_id"],
+                "category_id": item["category_id"],
+                "title": item["title"],
+                "title_original": None,
+                "thumbnail": item["thumbnail"],
+                "lang": "vi",
+                "published_at": item["published_at"],
+                "takeaways": [],
+                "highlights": []
+            })
             continue
 
         takeaways, highlights = extract_takeaways_and_highlights(body, title=item["title"])
         if not takeaways:
+            articles_to_ingest.append({
+                "id": item["id"],
+                "url": url,
+                "source_id": item["source_id"],
+                "category_id": item["category_id"],
+                "title": item["title"],
+                "title_original": None,
+                "thumbnail": item["thumbnail"],
+                "lang": "vi",
+                "published_at": item["published_at"],
+                "takeaways": [],
+                "highlights": []
+            })
             continue
 
         article_dto = {

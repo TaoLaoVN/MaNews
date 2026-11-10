@@ -193,7 +193,11 @@ export default {
 
         const placeholders = activeSources.map(() => '?').join(',');
         const queryParams: (string | number)[] = [...activeSources];
-        const whereClauses = [`a.source_id IN (${placeholders})`];
+        const whereClauses = [
+          `a.source_id IN (${placeholders})`,
+          "a.takeaways != '[]'",
+          "a.takeaways != ''"
+        ];
 
         if (category) {
           whereClauses.push('a.category_id = ?');
@@ -335,7 +339,7 @@ export default {
              s.id as source_id, s.name as source, s.is_active
            FROM articles a
            JOIN sources s ON a.source_id = s.id
-           WHERE a.id = ?`
+           WHERE a.id = ? AND a.takeaways != '[]' AND a.takeaways != ''`
         ).bind(articleId).first<{
           id: string;
           url: string;
