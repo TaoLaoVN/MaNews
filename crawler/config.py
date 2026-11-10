@@ -34,6 +34,18 @@ GEMINI_BATCH_ARTICLES = _env_int("GEMINI_BATCH_ARTICLES", 3)        # articles t
 GEMINI_MAX_INPUT_CHARS = _env_int("GEMINI_MAX_INPUT_CHARS", 12000)  # input size cap per request
 GEMINI_TIMEOUT = _env_int("GEMINI_TIMEOUT", 45)
 GEMINI_MAX_ARTICLE_FAILURES = _env_int("GEMINI_MAX_ARTICLE_FAILURES", 3)  # skip an article after this many failed tries
+# Muse (Meta Model API, OpenAI-compatible /chat/completions) runs IN PARALLEL with Gemini to cut translation time.
+# It is a PAID, pay-as-you-go API: the two caps below bound the spend (MUSE_RPD requests per day, MUSE_MAX_CALLS_PER_RUN
+# per crawler run). Unset MUSE_API_KEY = Gemini only. May hold several keys (comma/space/newline separated).
+MUSE_API_KEY = os.getenv("MUSE_API_KEY", "")
+MUSE_BASE_URL = os.getenv("MUSE_BASE_URL") or "https://api.meta.ai/v1"
+MUSE_MODEL = os.getenv("MUSE_MODEL") or "muse-spark-1.3"
+MUSE_RPM = _env_int("MUSE_RPM", 60)                          # self-imposed pacing (the account limit is far higher)
+MUSE_RPD = _env_int("MUSE_RPD", 300)                         # hard daily cap of requests (spend guard)
+MUSE_MAX_CALLS_PER_RUN = _env_int("MUSE_MAX_CALLS_PER_RUN", 20)
+MUSE_TIMEOUT = _env_int("MUSE_TIMEOUT", 120)                 # reasoning models can take a while
+MUSE_MAX_OUTPUT_TOKENS = _env_int("MUSE_MAX_OUTPUT_TOKENS", 8192)
+TRANSLATE_MAX_ROUNDS = _env_int("TRANSLATE_MAX_ROUNDS", 5)   # pending-fetch rounds per run when Muse is on
 CRAWLER_RUNS_PER_DAY = 24  # matches the cron schedule; used to split the daily budget if the ledger is unavailable
 
 # Sources configuration

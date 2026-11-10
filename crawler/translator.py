@@ -20,6 +20,7 @@ Keys are never logged or stored: the ledger and logs only use a short hash of th
 import hashlib
 import json
 import re
+import threading
 import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
@@ -109,12 +110,19 @@ class QuotaGuard:
                  sleep: Callable[[float], None] = time.sleep,
                  clock: Callable[[], float] = time.monotonic,
                  now: Optional[datetime] = None,
-                 api_keys: Optional[List[str]] = None):
+                 api_keys: Optional[List[str]] = None,
+                 rpd: Optional[int] = None, rpm: Optional[int] = None,
+                 ratio: Optional[float] = None, max_calls: Optional[int] = None):
+        # rpd/rpm/ratio/max_calls default to the Gemini settings; the Muse guard passes its own.
         self._api_url, self._key = api_url, key
         self._sleep, self._clock = sleep, clock
         self.day = quota_day(now)
-        self.daily_plan = max(0, int(cfg.GEMINI_RPD * cfg.GEMINI_RPD_USAGE_RATIO))
-        self.min_interval = 60.0 / max(1, cfg.GEMINI_RPM) + 1.0
+        rpd = cfg.GEMINI_RPD if rpd is None else rpd
+        rpm = cfg.GEMINI_RPM if rpm is None else rpm
+        ratio = cfg.GEMINI_RPD_USAGE_RATIO if ratio is None else ratio
+        self.max_calls = cfg.GEMINI_MAX_CALLS_PER_RUN if max_calls is None else max_calls
+        self.daily_plan = max(0, int(rpd * ratio))
+        self.min_interval = 60.0 / max(1, rpm) + 1.0
 
         keys = api_keys if api_keys is not None else parse_api_keys(cfg.GEMINI_API_KEY)
         self.keys = [KeyState(k, i) for i, k in enumerate(keys)]
@@ -126,11 +134,11 @@ class QuotaGuard:
         ks.ledger_ok = usage is not None
         if usage is None:
             share = self.daily_plan // max(1, cfg.CRAWLER_RUNS_PER_DAY)
-            ks.run_budget = min(cfg.GEMINI_MAX_CALLS_PER_RUN, max(1, share)) if self.daily_plan > 0 else 0
+            ks.run_budget = min(self.max_calls, max(1, share)) if self.daily_plan > 0 else 0
             print(f"[Quota] {ks.label}: ledger unavailable -> conservative per-run budget {ks.run_budget}")
         else:
             remaining = 0 if usage["exhausted"] else max(0, self.daily_plan - usage["calls"])
-            ks.run_budget = min(cfg.GEMINI_MAX_CALLS_PER_RUN, remaining)
+            ks.run_budget = min(self.max_calls, remaining)
             print(f"[Quota] {ks.label} day {self.day}: used {usage['calls']}/{self.daily_plan} planned "
                   f"(exhausted={usage['exhausted']}) -> run budget {ks.run_budget}")
 
@@ -142,6 +150,11 @@ class QuotaGuard:
     @property
     def used_run(self) -> int:
         return sum(k.used_run for k in self.keys)
+
+    @property
+    def remaining(self) -> int:
+        """Requests this guard may still send in this run."""
+        return sum(max(0, k.run_budget - k.used_run) for k in self.keys if not k.stopped)
 
     @property
     def stopped(self) -> bool:
@@ -280,6 +293,97 @@ def _call_gemini(articles: List[Dict], guard: QuotaGuard) -> Optional[List[Dict]
         guard.stop_key(ks)
 
 
+MUSE_RESPONSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "articles": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "title": {"type": "string"},
+                    "takeaways": {"type": "array", "items": {"type": "string"}},
+                    "highlights": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["id", "title", "takeaways", "highlights"],
+            },
+        },
+    },
+    "required": ["articles"],
+}
+MUSE_SYSTEM_PROMPT = SYSTEM_PROMPT + ' Return one JSON object with a single key "articles" holding the array.'
+
+
+def _call_muse(articles: List[Dict], guard: QuotaGuard) -> Optional[List[Dict]]:
+    """Same contract as _call_gemini, against the Meta Model API (OpenAI-compatible chat completions).
+    Returns the translated list, [] for an unusable answer, None when no request could be completed."""
+    payload = [
+        {"id": a["id"], "lang": a.get("lang") or "en", "title": a["title"], "takeaways": a["takeaways"],
+         "highlights": [h["text"] for h in a["highlights"]]}
+        for a in articles
+    ]
+    body = {
+        "model": cfg.MUSE_MODEL,
+        "messages": [
+            {"role": "system", "content": MUSE_SYSTEM_PROMPT},
+            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+        ],
+        "response_format": {"type": "json_schema",
+                            "json_schema": {"name": "translations", "schema": MUSE_RESPONSE_SCHEMA}},
+        "max_completion_tokens": cfg.MUSE_MAX_OUTPUT_TOKENS,
+    }
+    url = cfg.MUSE_BASE_URL.rstrip("/") + "/chat/completions"
+
+    transient_failures = 0
+    while True:  # every iteration reserves quota, so this is bounded by the guard's run budget
+        ks = guard.acquire()
+        if ks is None:
+            return None
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {ks.api_key}"}
+        try:
+            resp = requests.post(url, headers=headers, json=body, timeout=cfg.MUSE_TIMEOUT)
+        except requests.RequestException as e:
+            print(f"[Translate WARN] Muse {ks.label}: network error: {type(e).__name__}")
+            transient_failures += 1
+            if transient_failures > 1:
+                return None
+            continue
+
+        if resp.status_code == 200:
+            try:
+                data = json.loads(resp.json()["choices"][0]["message"]["content"])
+                if isinstance(data, dict):
+                    data = data.get("articles")
+                return data if isinstance(data, list) else []
+            except Exception as e:
+                print(f"[Translate WARN] unparsable Muse response: {type(e).__name__}")
+                return []
+        if resp.status_code == 429:
+            # A per-minute limit, not a daily one: wait as asked once, then give this key up for the run.
+            transient_failures += 1
+            if transient_failures > 1:
+                print(f"[Translate] Muse {ks.label}: rate limited again; stopping it for this run.")
+                guard.stop_key(ks)
+                continue
+            try:
+                wait = min(30.0, max(1.0, float(resp.headers.get("Retry-After", 5))))
+            except Exception:
+                wait = 5.0
+            print(f"[Translate] Muse {ks.label}: 429, waiting {wait:.0f}s before one retry.")
+            time.sleep(wait)
+            continue
+        if resp.status_code >= 500:
+            print(f"[Translate WARN] Muse {ks.label}: HTTP {resp.status_code}")
+            transient_failures += 1
+            if transient_failures > 1:
+                return None
+            continue
+        # 400/401/402/403/404: bad key, billing, model or request. Retrying cannot help.
+        print(f"[Translate ERROR] Muse {ks.label}: HTTP {resp.status_code}: {resp.text[:200]}")
+        guard.stop_key(ks)
+
+
 def _make_batches(articles: List[Dict]) -> List[List[Dict]]:
     batches: List[List[Dict]] = []
     current: List[Dict] = []
@@ -319,44 +423,140 @@ def to_ingest_dto(src: Dict, tr: Dict) -> Dict:
 
 def run_translation_phase(api_url: str = cfg.WORKER_API_URL, key: str = cfg.INGEST_KEY) -> int:
     """Translates as many pending foreign-language articles as the quota allows. Returns how many were upgraded."""
-    if not parse_api_keys(cfg.GEMINI_API_KEY):
-        print("[Translate] GEMINI_API_KEY not set; foreign articles stay untranslated (app uses ML Kit).")
+    gemini_keys = parse_api_keys(cfg.GEMINI_API_KEY)
+    muse_keys = parse_api_keys(cfg.MUSE_API_KEY)
+    if not gemini_keys and not muse_keys:
+        print("[Translate] No GEMINI_API_KEY / MUSE_API_KEY set; foreign articles stay untranslated (app uses ML Kit).")
         return 0
 
-    guard = QuotaGuard(api_url, key)
-    print(f"[Translate] {len(guard.keys)} API key(s) configured.")
-    if guard.run_budget <= 0:
-        print("[Translate] No Gemini budget left for now; skipping.")
+    # provider name -> (guard, call function). Each guard is used by exactly one worker, so no locking is needed.
+    providers: Dict[str, tuple] = {}
+    if gemini_keys:
+        print(f"[Translate] Gemini: {len(gemini_keys)} API key(s) configured.")
+        providers["Gemini"] = (QuotaGuard(api_url, key), _call_gemini)
+    if muse_keys:
+        print(f"[Translate] Muse ({cfg.MUSE_MODEL}): {len(muse_keys)} API key(s) configured.")
+        providers["Muse"] = (QuotaGuard(api_url, key, api_keys=muse_keys, rpd=cfg.MUSE_RPD, rpm=cfg.MUSE_RPM,
+                                        ratio=1.0, max_calls=cfg.MUSE_MAX_CALLS_PER_RUN), _call_muse)
+    if sum(g.run_budget for g, _ in providers.values()) <= 0:
+        print("[Translate] No translation budget left for now; skipping.")
         return 0
 
-    limit = min(WORKER_PENDING_LIMIT, guard.run_budget * max(1, cfg.GEMINI_BATCH_ARTICLES))
-    pending = ingest.fetch_pending_translation(limit, api_url, key, max_failures=cfg.GEMINI_MAX_ARTICLE_FAILURES)
-    # Short news briefs (common for Russian wires) have takeaways but no highlights; they are still translated.
-    pending = [a for a in pending if a.get("takeaways")]
-    if not pending:
-        print("[Translate] Nothing pending.")
-        return 0
-    print(f"[Translate] {len(pending)} article(s) pending; run budget {guard.run_budget} request(s).")
-
+    # One fetch round is capped by the Worker (30 articles); with several providers the budget is larger,
+    # so keep fetching while a round makes progress.
+    max_rounds = max(1, cfg.TRANSLATE_MAX_ROUNDS) if len(providers) > 1 or "Muse" in providers else 1
+    tally = {name: 0 for name in providers}
+    lock = threading.Lock()
     done = 0
-    for batch in _make_batches(pending):
-        results = _call_gemini(batch, guard)
-        if results is None:
-            if guard.stopped:
-                break
-            continue
+    for round_no in range(max_rounds):
+        remaining = sum(g.remaining for g, _ in providers.values())
+        if remaining <= 0:
+            break
+        limit = min(WORKER_PENDING_LIMIT, remaining * max(1, cfg.GEMINI_BATCH_ARTICLES))
+        pending = ingest.fetch_pending_translation(limit, api_url, key, max_failures=cfg.GEMINI_MAX_ARTICLE_FAILURES)
+        # Short news briefs (common for Russian wires) have takeaways but no highlights; they are still translated.
+        pending = [a for a in pending if a.get("takeaways")]
+        if not pending:
+            print("[Translate] Nothing pending.")
+            break
+        print(f"[Translate] Round {round_no + 1}: {len(pending)} article(s) pending; "
+              + ", ".join(f"{n} budget {g.remaining}" for n, (g, _) in providers.items()) + ".")
 
-        by_id = {r.get("id"): r for r in results if isinstance(r, dict)}
-        ok = [a for a in batch if a["id"] in by_id and validate_translation(a, by_id[a["id"]])]
-        upgraded = [to_ingest_dto(a, by_id[a["id"]]) for a in ok]
-        failed_ids = [a["id"] for a in batch if a not in ok]
-        if failed_ids:
-            # Gemini answered but not usably for these articles: count it so they are skipped after a few tries.
-            # (Quota/network failures never reach here: they are not the article's fault.)
-            print(f"[Translate WARN] {len(failed_ids)} translation(s) failed validation; they stay untranslated.")
-            ingest.report_translation_failures(failed_ids, api_url, key)
-        if upgraded and ingest.push_articles_to_worker(upgraded, api_url, key):
-            done += len(upgraded)
+        tasks = _BatchQueue(_make_batches(pending))
+        before = sum(tally.values())
+        if len(providers) == 1:
+            name, (guard, call) = next(iter(providers.items()))
+            _translation_worker(name, guard, call, tasks, api_url, key, tally, lock)
+        else:
+            threads = [threading.Thread(target=_translation_worker, name=name,
+                                        args=(name, guard, call, tasks, api_url, key, tally, lock))
+                       for name, (guard, call) in providers.items()]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        if sum(tally.values()) == before:
+            break  # no progress this round: stop instead of re-fetching the same articles
+    done = sum(tally.values())
 
-    print(f"[Translate] Upgraded {done} article(s) using {guard.used_run} Gemini request(s).")
+    used = ", ".join(f"{g.used_run} {n} request(s)" for n, (g, _) in providers.items())
+    split = ", ".join(f"{n}: {c}" for n, c in tally.items())
+    print(f"[Translate] Upgraded {done} article(s) using {used} ({split}).")
     return done
+
+
+def _translation_worker(name: str, guard: QuotaGuard, call: Callable, tasks: "_BatchQueue", api_url: str,
+                        key: str, tally: Dict[str, int], lock: threading.Lock) -> None:
+    """Takes batches from the shared queue until it is empty or this provider has no quota left. A batch the
+    provider cannot serve because its quota ran out goes back on the queue for the other provider."""
+    batch = None
+    try:
+        while True:
+            batch = tasks.take()
+            if batch is None:
+                return
+            results = call(batch, guard)
+            if results is None:
+                if guard.stopped:
+                    tasks.requeue(batch)
+                    batch = None
+                    return
+                tasks.finish()
+                batch = None
+                continue
+            n = _process_batch(batch, results, api_url, key, name)
+            with lock:
+                tally[name] += n
+            tasks.finish()
+            batch = None
+    except Exception as e:  # a crashing worker must not take the whole phase (and its sibling) down
+        print(f"[Translate ERROR] {name} worker crashed: {type(e).__name__}")
+        if batch is not None:
+            tasks.requeue(batch)
+
+
+class _BatchQueue:
+    """Shared work queue. take() only returns None when the queue is empty AND no batch is still in flight,
+    because an in-flight batch may come back (the other provider ran out of quota)."""
+
+    def __init__(self, batches: List[List[Dict]]):
+        self._items = list(batches)
+        self._inflight = 0
+        self._cond = threading.Condition()
+
+    def take(self) -> Optional[List[Dict]]:
+        with self._cond:
+            while True:
+                if self._items:
+                    self._inflight += 1
+                    return self._items.pop(0)
+                if self._inflight == 0:
+                    return None
+                self._cond.wait(timeout=1.0)
+
+    def finish(self) -> None:
+        with self._cond:
+            self._inflight -= 1
+            self._cond.notify_all()
+
+    def requeue(self, batch: List[Dict]) -> None:
+        with self._cond:
+            self._items.insert(0, batch)
+            self._inflight -= 1
+            self._cond.notify_all()
+
+
+def _process_batch(batch: List[Dict], results: List[Dict], api_url: str, key: str, provider: str) -> int:
+    """Validates one answer, reports articles that failed validation, pushes the good ones. Returns how many pushed."""
+    by_id = {r.get("id"): r for r in results if isinstance(r, dict)}
+    ok = [a for a in batch if a["id"] in by_id and validate_translation(a, by_id[a["id"]])]
+    upgraded = [to_ingest_dto(a, by_id[a["id"]]) for a in ok]
+    failed_ids = [a["id"] for a in batch if a not in ok]
+    if failed_ids:
+        # The model answered but not usably for these articles: count it so they are skipped after a few tries.
+        # (Quota/network failures never reach here: they are not the article's fault.)
+        print(f"[Translate WARN] {provider}: {len(failed_ids)} translation(s) failed validation; they stay untranslated.")
+        ingest.report_translation_failures(failed_ids, api_url, key)
+    if upgraded and ingest.push_articles_to_worker(upgraded, api_url, key):
+        return len(upgraded)
+    return 0

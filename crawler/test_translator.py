@@ -32,7 +32,9 @@ class Base(unittest.TestCase):
     def setUp(self):
         for name, val in dict(GEMINI_API_KEY="k", GEMINI_RPM=5, GEMINI_RPD=100, GEMINI_RPD_USAGE_RATIO=0.8,
                               GEMINI_MAX_CALLS_PER_RUN=4, GEMINI_BATCH_ARTICLES=3, GEMINI_MAX_INPUT_CHARS=12000,
-                              CRAWLER_RUNS_PER_DAY=24).items():
+                              CRAWLER_RUNS_PER_DAY=24, MUSE_API_KEY="", MUSE_BASE_URL="https://muse.test/v1",
+                              MUSE_MODEL="muse-test", MUSE_RPM=60, MUSE_RPD=300, MUSE_MAX_CALLS_PER_RUN=20,
+                              MUSE_TIMEOUT=5, MUSE_MAX_OUTPUT_TOKENS=1000, TRANSLATE_MAX_ROUNDS=5).items():
             p = mock.patch.object(cfg, name, val)
             p.start()
             self.addCleanup(p.stop)
@@ -308,6 +310,166 @@ class TranslationTests(Base):
              mock.patch("translator.requests.post") as post:
             self.assertEqual(translator.run_translation_phase("http://w", "k"), 0)
         post.assert_not_called()
+
+
+MUSE_KEY = "LLM_super-secret-muse-key-MMMMMMMMMMMM"
+
+
+def muse_ok(items):
+    resp = mock.Mock(status_code=200)
+    resp.json.return_value = {"choices": [{"message": {"content": json.dumps({"articles": items})}}]}
+    return resp
+
+
+class MuseTests(Base):
+    def muse_guard(self, usage=None):
+        usage = usage or {"calls": 0, "exhausted": False}
+        for target, kw in (("ingest.get_gemini_usage", dict(return_value=usage)),
+                           ("ingest.add_gemini_usage", dict(return_value=True))):
+            p = mock.patch(target, **kw)
+            p.start()
+            self.addCleanup(p.stop)
+        return QuotaGuard("http://w", "k", sleep=mock.Mock(), clock=lambda: self.now, api_keys=[MUSE_KEY],
+                          rpd=cfg.MUSE_RPD, rpm=cfg.MUSE_RPM, ratio=1.0, max_calls=cfg.MUSE_MAX_CALLS_PER_RUN)
+
+    def test_request_shape_and_parsing(self):
+        g = self.muse_guard()
+        with mock.patch("translator.requests.post", return_value=muse_ok([GOOD_TR])) as post:
+            self.assertEqual(translator._call_muse([SRC], g), [GOOD_TR])
+        args, kwargs = post.call_args
+        self.assertEqual(args[0], "https://muse.test/v1/chat/completions")
+        self.assertEqual(kwargs["headers"]["Authorization"], f"Bearer {MUSE_KEY}")
+        self.assertEqual(kwargs["json"]["model"], "muse-test")
+        self.assertEqual(kwargs["json"]["response_format"]["type"], "json_schema")
+        self.assertEqual(kwargs["json"]["max_completion_tokens"], 1000)
+
+    def test_bare_array_answer_is_accepted(self):
+        g = self.muse_guard()
+        resp = mock.Mock(status_code=200)
+        resp.json.return_value = {"choices": [{"message": {"content": json.dumps([GOOD_TR])}}]}
+        with mock.patch("translator.requests.post", return_value=resp):
+            self.assertEqual(translator._call_muse([SRC], g), [GOOD_TR])
+
+    def test_unparsable_answer_gives_empty_list(self):
+        g = self.muse_guard()
+        resp = mock.Mock(status_code=200)
+        resp.json.return_value = {"choices": [{"message": {"content": "not json"}}]}
+        with mock.patch("translator.requests.post", return_value=resp):
+            self.assertEqual(translator._call_muse([SRC], g), [])
+
+    def test_429_waits_retry_after_then_retries_once(self):
+        g = self.muse_guard()
+        limited = mock.Mock(status_code=429, text="", headers={"Retry-After": "2"})
+        with mock.patch("translator.time.sleep") as sleep, \
+             mock.patch("translator.requests.post", side_effect=[limited, muse_ok([GOOD_TR])]) as post:
+            self.assertEqual(translator._call_muse([SRC], g), [GOOD_TR])
+        sleep.assert_called_once_with(2.0)
+        self.assertEqual(post.call_count, 2)
+
+    def test_repeated_429_stops_the_key_for_the_run(self):
+        g = self.muse_guard()
+        limited = mock.Mock(status_code=429, text="", headers={})
+        with mock.patch("translator.time.sleep"), \
+             mock.patch("translator.requests.post", return_value=limited) as post:
+            self.assertIsNone(translator._call_muse([SRC], g))
+        self.assertEqual(post.call_count, 2)
+        self.assertTrue(g.stopped)
+
+    def test_bad_request_stops_without_retry(self):
+        g = self.muse_guard()
+        with mock.patch("translator.requests.post", return_value=mock.Mock(status_code=400, text="bad")) as post:
+            self.assertIsNone(translator._call_muse([SRC], g))
+        self.assertEqual(post.call_count, 1)
+        self.assertTrue(g.stopped)
+
+    def test_secret_never_logged_or_sent_to_ledger(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            g = self.muse_guard()
+            with mock.patch("translator.requests.post", return_value=mock.Mock(status_code=403, text="denied")):
+                translator._call_muse([SRC], g)
+        self.assertNotIn(MUSE_KEY, out.getvalue())
+        for call in ingest_add_calls(self):
+            self.assertNotIn(MUSE_KEY, repr(call))
+
+
+def ingest_add_calls(test):
+    import ingest
+    return ingest.add_gemini_usage.call_args_list
+
+
+class ParallelPhaseTests(Base):
+    """Gemini and Muse working on the same queue of batches."""
+
+    def run_both(self, arts, gemini_status=200, muse_status=200, gemini_key="g-key", muse_key=MUSE_KEY, rounds=None):
+        calls = {"gemini": 0, "muse": 0}
+
+        def post(url, headers=None, json=None, timeout=None):
+            if "generativelanguage" in url:
+                calls["gemini"] += 1
+                if gemini_status != 200:
+                    return mock.Mock(status_code=gemini_status, text="")
+                ids = __import__("json").loads(json["contents"][0]["parts"][0]["text"])
+                return gemini_ok([{**GOOD_TR, "id": a["id"]} for a in ids])
+            calls["muse"] += 1
+            if muse_status != 200:
+                return mock.Mock(status_code=muse_status, text="", headers={})
+            ids = __import__("json").loads(json["messages"][1]["content"])
+            return muse_ok([{**GOOD_TR, "id": a["id"]} for a in ids])
+
+        pushed = []
+        real_guard = translator.QuotaGuard  # the guard binds time.sleep at import, so give it a no-op sleep here
+        with mock.patch.object(translator, "QuotaGuard",
+                               side_effect=lambda *a, **k: real_guard(*a, sleep=lambda s: None, **k)), \
+             mock.patch.object(cfg, "GEMINI_API_KEY", gemini_key), \
+             mock.patch.object(cfg, "MUSE_API_KEY", muse_key), \
+             mock.patch("ingest.get_gemini_usage", return_value={"calls": 0, "exhausted": False}), \
+             mock.patch("ingest.add_gemini_usage", return_value=True), \
+             mock.patch("ingest.fetch_pending_translation", side_effect=[arts, [], []]), \
+             mock.patch("ingest.push_articles_to_worker", side_effect=lambda a, *x: pushed.extend(a) or True), \
+             mock.patch("ingest.report_translation_failures", return_value=True), \
+             mock.patch("translator.time.sleep"), \
+             mock.patch("translator.requests.post", side_effect=post):
+            done = translator.run_translation_phase("http://w", "k")
+        return done, calls, pushed
+
+    def test_both_providers_translate_everything_exactly_once(self):
+        arts = [{**SRC, "id": f"a_{i}"} for i in range(12)]  # 4 batches
+        done, calls, pushed = self.run_both(arts)
+        self.assertEqual(done, 12)
+        self.assertEqual(sorted(a["id"] for a in pushed), sorted(a["id"] for a in arts))
+        self.assertEqual(calls["gemini"] + calls["muse"], 4)
+
+    def test_muse_takes_over_when_gemini_quota_is_gone(self):
+        arts = [{**SRC, "id": f"a_{i}"} for i in range(9)]
+        done, calls, pushed = self.run_both(arts, gemini_status=429)
+        self.assertEqual(done, 9)
+        self.assertEqual(len(pushed), 9)
+        self.assertGreaterEqual(calls["muse"], 3)
+
+    def test_gemini_takes_over_when_muse_fails(self):
+        arts = [{**SRC, "id": f"a_{i}"} for i in range(9)]
+        done, calls, pushed = self.run_both(arts, muse_status=403)
+        self.assertEqual(done, 9)
+
+    def test_muse_only_works_without_gemini_key(self):
+        arts = [{**SRC, "id": f"a_{i}"} for i in range(6)]
+        done, calls, _ = self.run_both(arts, gemini_key="")
+        self.assertEqual(done, 6)
+        self.assertEqual(calls["gemini"], 0)
+
+    def test_both_failing_translates_nothing_and_does_not_crash(self):
+        arts = [{**SRC, "id": f"a_{i}"} for i in range(6)]
+        done, _, pushed = self.run_both(arts, gemini_status=429, muse_status=403)
+        self.assertEqual(done, 0)
+        self.assertEqual(pushed, [])
+
+    def test_muse_daily_cap_is_respected(self):
+        arts = [{**SRC, "id": f"a_{i}"} for i in range(12)]
+        with mock.patch.object(cfg, "MUSE_MAX_CALLS_PER_RUN", 1):
+            done, calls, _ = self.run_both(arts, gemini_key="")
+        self.assertEqual(calls["muse"], 1)
+        self.assertEqual(done, 3)
 
 
 if __name__ == "__main__":
