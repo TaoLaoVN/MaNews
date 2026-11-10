@@ -77,6 +77,16 @@ def parse_published_at(entry) -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def is_within_retention(published_at: str, days: int, now: Optional[datetime] = None) -> bool:
+    """False for an article older than the retention window: the Worker purges such articles every night, so
+    re-ingesting one (it can still sit in an RSS feed) would just be deleted again. Unparsable dates are kept."""
+    try:
+        dt = datetime.strptime(published_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return True
+    return dt >= (now or datetime.now(timezone.utc)) - timedelta(days=days)
+
+
 def generate_article_id(url: str) -> str:
     """Generates a deterministic unique ID based on normalized URL."""
     norm = normalize_url(url)

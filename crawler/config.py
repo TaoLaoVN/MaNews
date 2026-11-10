@@ -170,6 +170,7 @@ SOURCES = {
 FOREIGN_LANGS = {"en": "English", "ru": "Russian"}
 
 # Crawler runtime settings
+RETENTION_DAYS = _env_int("RETENTION_DAYS", 7)  # must match the Worker's RETENTION_DAYS (nightly purge)
 BATCH_SIZE = 20
 MAX_ARTICLES_PER_FEED = 10
 REQUEST_TIMEOUT = 10

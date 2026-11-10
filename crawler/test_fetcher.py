@@ -1,7 +1,9 @@
 """Offline tests for feed title cleaning."""
 import unittest
 
-from fetcher import unescape_html
+from datetime import datetime, timezone
+
+from fetcher import is_within_retention, unescape_html
 
 
 class UnescapeHtmlTests(unittest.TestCase):
@@ -24,6 +26,24 @@ class UnescapeHtmlTests(unittest.TestCase):
     def test_bounded_passes(self):
         # a pathological input must not loop forever
         self.assertIsInstance(unescape_html("&amp;" * 50 + "amp;"), str)
+
+
+class RetentionTests(unittest.TestCase):
+    NOW = datetime(2026, 11, 11, 12, 0, 0, tzinfo=timezone.utc)
+
+    def test_recent_is_kept(self):
+        self.assertTrue(is_within_retention("2026-11-10T08:00:00Z", 7, self.NOW))
+
+    def test_exactly_at_the_limit_is_kept(self):
+        self.assertTrue(is_within_retention("2026-11-04T12:00:00Z", 7, self.NOW))
+
+    def test_older_is_dropped(self):
+        self.assertFalse(is_within_retention("2026-11-04T11:59:59Z", 7, self.NOW))
+        self.assertFalse(is_within_retention("2026-10-01T00:00:00Z", 7, self.NOW))
+
+    def test_unparsable_date_is_kept(self):
+        self.assertTrue(is_within_retention("not a date", 7, self.NOW))
+        self.assertTrue(is_within_retention(None, 7, self.NOW))
 
 
 if __name__ == "__main__":

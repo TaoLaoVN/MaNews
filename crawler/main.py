@@ -1,8 +1,8 @@
 import sys
 import time
 from typing import List, Dict
-from config import SOURCES, BATCH_SIZE
-from fetcher import fetch_feed_items, fetch_article
+from config import SOURCES, BATCH_SIZE, RETENTION_DAYS
+from fetcher import fetch_feed_items, fetch_article, is_within_retention
 from summarizer import extract_takeaways_and_highlights
 from ingest import check_existing_urls, push_articles_to_worker, fetch_recent_articles
 from cluster import cluster_articles
@@ -46,6 +46,12 @@ def run_pipeline() -> int:
             print(f"[Pipeline WARN] Source {src_info['name']} returned ZERO articles; skipping.")
 
     print(f"[Pipeline] Found {len(raw_feed_items)} total candidates across all feeds.")
+
+    # Articles older than the retention window would be purged again tonight: do not ingest them.
+    recent_items = [i for i in raw_feed_items if is_within_retention(i["published_at"], RETENTION_DAYS)]
+    if len(recent_items) != len(raw_feed_items):
+        print(f"[Pipeline] Skipping {len(raw_feed_items) - len(recent_items)} article(s) older than {RETENTION_DAYS} days.")
+    raw_feed_items = recent_items
 
     # Step 2: Query D1 via Worker to filter out articles that already exist
     candidate_urls = [item["url"] for item in raw_feed_items]
