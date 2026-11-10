@@ -206,11 +206,11 @@ Một repo private duy nhất:
 ## 6. LỘ TRÌNH
 
 ### Giai đoạn 1: Lõi dữ liệu và API (Tuần 1–2)
-* [ ] Kiểm tra RSS, robots.txt, điều khoản của 3 nguồn MVP.
-* [ ] Tạo schema D1 và Worker API (`/feed`, `/articles/:id`, `/internal/ingest`).
-* [ ] Crawler: đọc RSS, bỏ trùng, bóc nội dung bằng `trafilatura`.
-* [ ] TextRank (regex + âm tiết) + heuristics cho VnExpress và Tuổi Trẻ; xem thử 50 bài để chỉnh trọng số (đánh giá xem có cần nâng cấp lên underthesea không).
-* [ ] Workflow GitHub Actions theo lịch; đo số phút mỗi lượt.
+* [x] Kiểm tra RSS, robots.txt, điều khoản của 3 nguồn MVP.
+* [x] Tạo schema D1 và Worker API (`/feed`, `/articles/:id`, `/internal/ingest`).
+* [x] Crawler: đọc RSS, bỏ trùng, bóc nội dung bằng `trafilatura`.
+* [x] TextRank (regex + âm tiết) + heuristics cho VnExpress và Tuổi Trẻ; xem thử 50 bài để chỉnh trọng số (đánh giá xem có cần nâng cấp lên underthesea không).
+* [x] Workflow GitHub Actions theo lịch; đo số phút mỗi lượt.
 
 ### Giai đoạn 2: App Android cơ bản (Tuần 3–4)
 * [ ] Home Feed theo chuyên mục.
