@@ -104,6 +104,9 @@ class NewsRepository(
         }
     }
 
+    /** Whatever is already in the local DB (the feed row at least), for showing instantly while the detail loads. */
+    suspend fun getCachedArticle(id: String): ArticleWithHighlights? = dao.getArticleWithHighlights(id)
+
     suspend fun getArticleDetail(id: String): Result<ArticleWithHighlights> {
         val cached = dao.getArticleWithHighlights(id)
 

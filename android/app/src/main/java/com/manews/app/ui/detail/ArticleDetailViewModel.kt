@@ -50,6 +50,13 @@ class ArticleDetailViewModel(
     fun loadArticleDetail() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            // Show the feed's cached copy right away; the network fetch below only fills in/refreshes the rest
+            if (_uiState.value.articleWithHighlights == null) {
+                repository.getCachedArticle(articleId)?.let { cached ->
+                    _uiState.update { it.copy(articleWithHighlights = cached, isLoading = false) }
+                    requestMachineTranslation()
+                }
+            }
             val result = repository.getArticleDetail(articleId)
             result.onSuccess { data ->
                 _uiState.update {

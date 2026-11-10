@@ -58,6 +58,10 @@ class FeedViewModel(
         CategoryItem("suc-khoe", "Sức khỏe")
     )
 
+    fun observeCategoryArticles(categoryId: String): kotlinx.coroutines.flow.Flow<List<ArticleEntity>> {
+        return repository.observeArticles(categoryId, _uiState.value.selectedScope)
+    }
+
     init {
         observeArticles()
         refresh()

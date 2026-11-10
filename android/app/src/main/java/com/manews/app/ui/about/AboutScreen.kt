@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.manews.app.data.local.AppThemeMode
 import com.manews.app.data.local.FontSizeScale
+import com.manews.app.data.local.ReadCardStyle
 import com.manews.app.data.local.UserPreferences
 import com.manews.app.ui.theme.TextSecondary
 
@@ -54,6 +55,7 @@ fun AboutScreen(
     val currentTheme by preferences.themeMode.collectAsState()
     val currentFontSize by preferences.fontSize.collectAsState()
     val isGridView by preferences.isGridView.collectAsState()
+    val readStyle by preferences.readCardStyle.collectAsState()
     val savedCount = preferences.bookmarkIds.collectAsState().value.size
 
     Scaffold(
@@ -194,6 +196,16 @@ fun AboutScreen(
                         selected = isGridView,
                         onSelect = { preferences.setGridView(it) }
                     )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    SettingChoiceRow(
+                        label = "Bài đã xem",
+                        options = ReadCardStyle.entries.map { it to it.title },
+                        selected = readStyle,
+                        onSelect = { preferences.setReadCardStyle(it) },
+                        tip = readStyle.tip
+                    )
                 }
             }
 
@@ -285,7 +297,8 @@ private fun <T> SettingChoiceRow(
     label: String,
     options: List<Pair<T, String>>,
     selected: T,
-    onSelect: (T) -> Unit
+    onSelect: (T) -> Unit,
+    tip: String? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -302,6 +315,24 @@ private fun <T> SettingChoiceRow(
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                     icon = {},
                     label = { Text(title, maxLines = 1, style = MaterialTheme.typography.labelLarge) }
+                )
+            }
+        }
+        if (tip != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp).padding(top = 2.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = tip,
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
+                    color = TextSecondary,
+                    modifier = Modifier.animateContentSize()
                 )
             }
         }

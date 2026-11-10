@@ -23,7 +23,10 @@ private val LightColorScheme = lightColorScheme(
     surface = SlateCard,
     onSurface = TextPrimary,
     surfaceVariant = Color(0xFFF1F5F9),
-    onSurfaceVariant = TextSecondary
+    onSurfaceVariant = TextSecondary,
+    inverseSurface = Color(0xFF1E293B),
+    inverseOnSurface = Color(0xFFF8FAFC),
+    inversePrimary = Color(0xFFFF8A80)
 )
 
 private val DarkColorScheme = darkColorScheme(
@@ -38,7 +41,10 @@ private val DarkColorScheme = darkColorScheme(
     surface = SlateCardDark,
     onSurface = TextPrimaryDark,
     surfaceVariant = Color(0xFF1E293B),
-    onSurfaceVariant = TextSecondaryDark
+    onSurfaceVariant = TextSecondaryDark,
+    inverseSurface = Color(0xFF334155),
+    inverseOnSurface = Color(0xFFF8FAFC),
+    inversePrimary = RedPrimaryDark
 )
 
 @Composable

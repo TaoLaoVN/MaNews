@@ -18,6 +18,22 @@ enum class FontSizeScale(val title: String, val scale: Float) {
     LARGE("Lớn", 1.18f)
 }
 
+/** What happens to a feed card once the article has been opened. */
+enum class ReadCardStyle(val title: String, val tip: String) {
+    DIM(
+        "Mờ & gọn",
+        "Bài đã xem được làm mờ. Ở dạng danh sách sẽ thu gọn (bỏ tóm tắt, ảnh nhỏ lại), ở dạng lưới chỉ làm mờ."
+    ),
+    HIDE(
+        "Ẩn",
+        "Bài đã xem sẽ được ẩn khỏi danh sách."
+    ),
+    NONE(
+        "Giữ nguyên",
+        "Không có sự khác biệt giữa bài đã xem và chưa xem."
+    )
+}
+
 /** How English (international) articles are shown. */
 enum class ArticleLangMode(val title: String) {
     EN("EN"),
@@ -39,6 +55,23 @@ class UserPreferences(context: Context) {
     private val _isGridView = MutableStateFlow(loadIsGridView())
     val isGridView: StateFlow<Boolean> = _isGridView.asStateFlow()
 
+    private val _readCardStyle = MutableStateFlow(loadReadCardStyle())
+    val readCardStyle: StateFlow<ReadCardStyle> = _readCardStyle.asStateFlow()
+
+    private fun loadReadCardStyle(): ReadCardStyle {
+        val name = prefs.getString(KEY_READ_CARD_STYLE, ReadCardStyle.DIM.name)
+        return try {
+            ReadCardStyle.valueOf(name ?: ReadCardStyle.DIM.name)
+        } catch (_: Exception) {
+            ReadCardStyle.DIM
+        }
+    }
+
+    fun setReadCardStyle(style: ReadCardStyle) {
+        prefs.edit().putString(KEY_READ_CARD_STYLE, style.name).apply()
+        _readCardStyle.value = style
+    }
+
     private val _langMode = MutableStateFlow(loadLangMode())
     val langMode: StateFlow<ArticleLangMode> = _langMode.asStateFlow()
 
@@ -58,6 +91,28 @@ class UserPreferences(context: Context) {
         _readIds.value = readList.toSet()
     }
 
+    // Ids of articles explicitly hidden by the user (swipe to hide)
+    private val hiddenList = LinkedHashSet<String>(
+        (prefs.getString(KEY_HIDDEN_ARTICLE_IDS, "") ?: "").split(',').filter { it.isNotBlank() }
+    )
+    private val _hiddenArticleIds = MutableStateFlow<Set<String>>(hiddenList.toSet())
+    val hiddenArticleIds: StateFlow<Set<String>> = _hiddenArticleIds.asStateFlow()
+
+    fun hideArticle(id: String) {
+        if (id in hiddenList) return
+        hiddenList.add(id)
+        while (hiddenList.size > MAX_HIDDEN_IDS) hiddenList.remove(hiddenList.first())
+        prefs.edit().putString(KEY_HIDDEN_ARTICLE_IDS, hiddenList.joinToString(",")).apply()
+        _hiddenArticleIds.value = hiddenList.toSet()
+    }
+
+    fun unhideArticle(id: String) {
+        if (hiddenList.remove(id)) {
+            prefs.edit().putString(KEY_HIDDEN_ARTICLE_IDS, hiddenList.joinToString(",")).apply()
+            _hiddenArticleIds.value = hiddenList.toSet()
+        }
+    }
+
     // Saved ("read later") article ids, newest first
     private val bookmarkList = ArrayList<String>(
         (prefs.getString(KEY_BOOKMARKS, "") ?: "").split(',').filter { it.isNotBlank() }
@@ -69,6 +124,22 @@ class UserPreferences(context: Context) {
         if (!bookmarkList.remove(id)) bookmarkList.add(0, id)
         prefs.edit().putString(KEY_BOOKMARKS, bookmarkList.joinToString(",")).apply()
         _bookmarkIds.value = bookmarkList.toList()
+    }
+
+    fun removeBookmark(id: String) {
+        if (bookmarkList.remove(id)) {
+            prefs.edit().putString(KEY_BOOKMARKS, bookmarkList.joinToString(",")).apply()
+            _bookmarkIds.value = bookmarkList.toList()
+        }
+    }
+
+    fun restoreBookmark(id: String, index: Int = 0) {
+        if (!bookmarkList.contains(id)) {
+            val insertAt = index.coerceIn(0, bookmarkList.size)
+            bookmarkList.add(insertAt, id)
+            prefs.edit().putString(KEY_BOOKMARKS, bookmarkList.joinToString(",")).apply()
+            _bookmarkIds.value = bookmarkList.toList()
+        }
     }
 
     private val _dockHintSeen = MutableStateFlow(prefs.getBoolean(KEY_DOCK_HINT_SEEN, false))
@@ -144,6 +215,9 @@ class UserPreferences(context: Context) {
         private const val KEY_BOOKMARKS = "bookmark_article_ids"
         private const val KEY_DOCK_HINT_SEEN = "dock_hint_seen"
         private const val KEY_READ_IDS = "read_article_ids"
+        private const val KEY_READ_CARD_STYLE = "read_card_style"
+        private const val KEY_HIDDEN_ARTICLE_IDS = "hidden_article_ids"
         private const val MAX_READ_IDS = 1000
+        private const val MAX_HIDDEN_IDS = 1000
     }
 }

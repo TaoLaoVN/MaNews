@@ -1,5 +1,8 @@
 package com.manews.app.ui.feed
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,8 +15,12 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
@@ -22,13 +29,17 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +54,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.manews.app.data.local.AppThemeMode
+import com.manews.app.data.local.ReadCardStyle
 import com.manews.app.data.local.FontSizeScale
 import kotlinx.coroutines.launch
 import com.manews.app.data.local.ArticleLangMode
@@ -75,13 +87,46 @@ fun FeedScreen(
     val langMode by viewModel.langMode.collectAsState()
 
     val readIds by preferences.readIds.collectAsState()
+    val bookmarkIds by preferences.bookmarkIds.collectAsState()
+    val hiddenArticleIds by preferences.hiddenArticleIds.collectAsState()
+    val readStyle by preferences.readCardStyle.collectAsState()
+    val dimRead = readStyle == ReadCardStyle.DIM
+    // Ids already read when this screen appeared: with "Ẩn" a card only disappears on the next visit,
+    // so it does not vanish under the user's finger while the detail screen is opening.
+    val hiddenIds = remember { preferences.readIds.value }
+
     val themeMode by preferences.themeMode.collectAsState()
     val fontSize by preferences.fontSize.collectAsState()
     val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val hintSeen by preferences.dockHintSeen.collectAsState()
     // Auto-dismiss the long-press hint after a few seconds
     LaunchedEffect(hintSeen) {
         if (!hintSeen) { kotlinx.coroutines.delay(6000); preferences.markDockHintSeen() }
+    }
+
+    // Pager state for category tabs swiping
+    val initialPageIndex = remember {
+        viewModel.categories.indexOfFirst { it.id == uiState.selectedCategory }.coerceAtLeast(0)
+    }
+    val pagerState = rememberPagerState(initialPage = initialPageIndex) {
+        viewModel.categories.size
+    }
+
+    // Synchronize pager swipe -> selectedCategory
+    LaunchedEffect(pagerState.currentPage) {
+        val category = viewModel.categories[pagerState.currentPage]
+        if (category.id != uiState.selectedCategory) {
+            viewModel.selectCategory(category.id)
+        }
+    }
+
+    // Synchronize selectedCategory -> pager
+    LaunchedEffect(uiState.selectedCategory) {
+        val targetPage = viewModel.categories.indexOfFirst { it.id == uiState.selectedCategory }
+        if (targetPage >= 0 && targetPage != pagerState.currentPage) {
+            pagerState.animateScrollToPage(targetPage)
+        }
     }
 
     // Dock hides while scrolling down (reading) and returns on scroll up or at the top
@@ -95,45 +140,12 @@ fun FeedScreen(
         }
     }
     val dockClearance = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val listState = rememberLazyListState()
-    val gridState = rememberLazyGridState()
-
-    // Detect when user scrolled near end of list to load more
-    val shouldLoadMoreList by remember {
-        derivedStateOf {
-            val totalItems = listState.layoutInfo.totalItemsCount
-            val lastVisibleItem = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            totalItems > 0 && lastVisibleItem >= totalItems - 3
-        }
-    }
-
-    val shouldLoadMoreGrid by remember {
-        derivedStateOf {
-            val totalItems = gridState.layoutInfo.totalItemsCount
-            val lastVisibleItem = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            totalItems > 0 && lastVisibleItem >= totalItems - 4
-        }
-    }
-
-    val atTop by remember {
-        derivedStateOf {
-            if (isGridView) gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
-            else listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
-        }
-    }
+    var atTop by remember { mutableStateOf(true) }
+    var scrollActiveToTop by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     // Switching source or category: jump back to the newest articles
     LaunchedEffect(uiState.selectedScope, uiState.selectedCategory) {
-        listState.scrollToItem(0)
-        gridState.scrollToItem(0)
         dockVisible = true
-    }
-
-    LaunchedEffect(shouldLoadMoreList, shouldLoadMoreGrid, isGridView) {
-        val trigger = if (isGridView) shouldLoadMoreGrid else shouldLoadMoreList
-        if (trigger && uiState.hasMore && !uiState.isLoadingMore) {
-            viewModel.loadMore()
-        }
     }
 
     Scaffold(
@@ -148,13 +160,25 @@ fun FeedScreen(
                         .padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // "Ma" = prefix of the MaApp ecosystem (subtle); "News" = the product (bold, accent)
                     Text(
-                        text = "MaNews",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Black,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontSize = 20.sp
-                        )
+                        text = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                    fontSize = 15.sp
+                                )
+                            ) { append("Ma") }
+                            withStyle(
+                                SpanStyle(
+                                    fontWeight = FontWeight.Black,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontSize = 22.sp
+                                )
+                            ) { append("News") }
+                        },
+                        style = MaterialTheme.typography.titleLarge
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Surface(
@@ -188,6 +212,17 @@ fun FeedScreen(
                 }
             }
         },
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    actionColor = MaterialTheme.colorScheme.inversePrimary,
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
+        }
     ) { paddingValues ->
       Box(modifier = Modifier.fillMaxSize().padding(paddingValues).nestedScroll(dockScrollConnection)) {
         // Swipe down at the top of the feed to refresh
@@ -200,8 +235,15 @@ fun FeedScreen(
             // Category Tabs
             CategoryTabs(
                 categories = viewModel.categories,
-                selectedCategory = uiState.selectedCategory,
-                onCategorySelected = { viewModel.selectCategory(it) }
+                selectedCategory = viewModel.categories[pagerState.currentPage].id,
+                onCategorySelected = { categoryId ->
+                    val targetPage = viewModel.categories.indexOfFirst { it.id == categoryId }
+                    if (targetPage >= 0) {
+                        coroutineScope.launch {
+                            pagerState.animateScrollToPage(targetPage)
+                        }
+                    }
+                }
             )
 
             // Only shown when the on-device language pack could not be downloaded
@@ -216,112 +258,287 @@ fun FeedScreen(
                 )
             }
 
-            // Progress Indicator during initial refresh
-            if (uiState.isRefreshing && uiState.articles.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize().weight(1f)
+            ) { pageIndex ->
+                val category = viewModel.categories[pageIndex]
+                val pageArticlesFlow = remember(category.id, uiState.selectedScope) {
+                    viewModel.observeCategoryArticles(category.id)
                 }
-            } else if (uiState.articles.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "Chưa có bài viết nào.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Button(onClick = { viewModel.refresh() }) {
-                            Text("Tải lại")
+                val rawArticles by pageArticlesFlow.collectAsState(initial = emptyList())
+                val pageVisibleArticles = remember(rawArticles, readStyle, hiddenIds, hiddenArticleIds) {
+                    rawArticles.filter { it.id !in hiddenArticleIds }
+                        .let { list ->
+                            if (readStyle == ReadCardStyle.HIDE) list.filter { it.id !in hiddenIds } else list
                         }
-                    }
                 }
-            } else if (isGridView) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    state = gridState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 10.dp, top = 10.dp, end = 10.dp, bottom = dockClearance),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(
-                        items = uiState.articles,
-                        key = { it.id }
-                    ) { article ->
-                        ReadFade(read = article.id in readIds) {
-                            ArticleGridCard(
-                                article = article,
-                                mode = langMode,
-                                machine = uiState.machineTranslations,
-                                onClick = {
-                                    preferences.markRead(article.id)
-                                    onArticleClick(article.id)
-                                }
-                            )
-                        }
-                    }
 
-                    if (uiState.isLoadingMore) {
-                        item(span = { GridItemSpan(2) }) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                val pageListState = rememberLazyListState()
+                val pageGridState = rememberLazyGridState()
+
+                if (pageIndex == pagerState.currentPage) {
+                    LaunchedEffect(pageListState, pageGridState, isGridView) {
+                        scrollActiveToTop = {
+                            coroutineScope.launch {
+                                if (isGridView) pageGridState.animateScrollToItem(0)
+                                else pageListState.animateScrollToItem(0)
                             }
                         }
                     }
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = dockClearance),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(
-                        items = uiState.articles,
-                        key = { it.id }
-                    ) { article ->
-                        ReadFade(read = article.id in readIds) {
-                            ArticleCard(
-                                article = article,
-                                mode = langMode,
-                                machine = uiState.machineTranslations,
-                                isRead = article.id in readIds,
-                                onClick = {
-                                    preferences.markRead(article.id)
-                                    onArticleClick(article.id)
-                                }
-                            )
+
+                    val pageAtTop by remember {
+                        derivedStateOf {
+                            if (isGridView) pageGridState.firstVisibleItemIndex == 0 && pageGridState.firstVisibleItemScrollOffset == 0
+                            else pageListState.firstVisibleItemIndex == 0 && pageListState.firstVisibleItemScrollOffset == 0
+                        }
+                    }
+                    LaunchedEffect(pageAtTop) {
+                        atTop = pageAtTop
+                    }
+
+                    val shouldLoadMore by remember {
+                        derivedStateOf {
+                            if (isGridView) {
+                                val total = pageGridState.layoutInfo.totalItemsCount
+                                val last = pageGridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                                total > 0 && last >= total - 4
+                            } else {
+                                val total = pageListState.layoutInfo.totalItemsCount
+                                val last = pageListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                                total > 0 && last >= total - 3
+                            }
+                        }
+                    }
+                    LaunchedEffect(shouldLoadMore, isGridView) {
+                        if (shouldLoadMore && uiState.hasMore && !uiState.isLoadingMore) {
+                            viewModel.loadMore()
                         }
                     }
 
-                    if (uiState.isLoadingMore) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary
+                    LaunchedEffect(pageVisibleArticles.isEmpty(), rawArticles.size, uiState.hasMore, uiState.isLoadingMore) {
+                        if (pageVisibleArticles.isEmpty() && rawArticles.isNotEmpty() && uiState.hasMore && !uiState.isLoadingMore) {
+                            viewModel.loadMore()
+                        }
+                    }
+                }
+
+                if (uiState.isRefreshing && rawArticles.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    }
+                } else if (pageVisibleArticles.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = if (rawArticles.isEmpty()) "Chưa có bài viết nào." else "Bạn đã đọc hết tin ở mục này.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(onClick = { viewModel.refresh() }) {
+                                Text("Tải lại")
+                            }
+                        }
+                    }
+                } else if (isGridView) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        state = pageGridState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 10.dp, top = 10.dp, end = 10.dp, bottom = dockClearance),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(
+                            items = pageVisibleArticles,
+                            key = { it.id }
+                        ) { article ->
+                            val isSaved = article.id in bookmarkIds
+                            ReadFade(read = dimRead && article.id in readIds) {
+                                ArticleGridCard(
+                                    article = article,
+                                    mode = langMode,
+                                    machine = uiState.machineTranslations,
+                                    isBookmarked = isSaved,
+                                    onClick = {
+                                        preferences.markRead(article.id)
+                                        onArticleClick(article.id)
+                                    }
                                 )
+                            }
+                        }
+
+                        if (uiState.isLoadingMore && pageIndex == pagerState.currentPage) {
+                            item(span = { GridItemSpan(2) }) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        state = pageListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = dockClearance),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(
+                            items = pageVisibleArticles,
+                            key = { it.id }
+                        ) { article ->
+                            val isSaved = article.id in bookmarkIds
+                            val dismissState = rememberSwipeToDismissBoxState(
+                                confirmValueChange = { dismissValue ->
+                                    when (dismissValue) {
+                                        SwipeToDismissBoxValue.StartToEnd -> {
+                                            // Swipe right: Bookmark / Unbookmark
+                                            preferences.toggleBookmark(article.id)
+                                            val willBeSaved = !isSaved
+                                            coroutineScope.launch {
+                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                snackbarHostState.showSnackbar(
+                                                    message = if (willBeSaved) "Đã lưu vào danh sách bài đã lưu" else "Đã bỏ lưu bài viết",
+                                                    duration = SnackbarDuration.Short
+                                                )
+                                            }
+                                            false
+                                        }
+                                        SwipeToDismissBoxValue.EndToStart -> {
+                                            // Swipe left: Hide from list
+                                            preferences.hideArticle(article.id)
+                                            coroutineScope.launch {
+                                                snackbarHostState.currentSnackbarData?.dismiss()
+                                                val result = snackbarHostState.showSnackbar(
+                                                    message = "Đã ẩn bài viết khỏi danh sách",
+                                                    actionLabel = "Hoàn tác",
+                                                    duration = SnackbarDuration.Short
+                                                )
+                                                if (result == SnackbarResult.ActionPerformed) {
+                                                    preferences.unhideArticle(article.id)
+                                                }
+                                            }
+                                            true
+                                        }
+                                        else -> false
+                                    }
+                                }
+                            )
+
+                            SwipeToDismissBox(
+                                state = dismissState,
+                                enableDismissFromStartToEnd = true,
+                                enableDismissFromEndToStart = true,
+                                modifier = Modifier.animateItem(),
+                                backgroundContent = {
+                                    val direction = dismissState.dismissDirection
+                                    val isRight = direction == SwipeToDismissBoxValue.StartToEnd
+                                    val isLeft = direction == SwipeToDismissBoxValue.EndToStart
+
+                                    val isTargetRight = dismissState.targetValue == SwipeToDismissBoxValue.StartToEnd
+                                    val isTargetLeft = dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
+
+                                    val bgColor by animateColorAsState(
+                                        targetValue = when {
+                                            isTargetRight -> MaterialTheme.colorScheme.primaryContainer
+                                            isTargetLeft -> MaterialTheme.colorScheme.errorContainer
+                                            isRight -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                            isLeft -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                                            else -> Color.Transparent
+                                        },
+                                        label = "SwipeBgColor"
+                                    )
+
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(bgColor)
+                                            .padding(horizontal = 20.dp),
+                                        contentAlignment = if (isRight) Alignment.CenterStart else Alignment.CenterEnd
+                                    ) {
+                                        if (isRight) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isSaved) Icons.Default.BookmarkBorder else Icons.Default.Bookmark,
+                                                    contentDescription = if (isSaved) "Bỏ lưu" else "Lưu bài",
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                                Text(
+                                                    text = if (isSaved) "Bỏ lưu" else "Lưu bài",
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                            }
+                                        } else if (isLeft) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Ẩn bài",
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Default.VisibilityOff,
+                                                    contentDescription = "Ẩn bài",
+                                                    tint = MaterialTheme.colorScheme.onErrorContainer
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            ) {
+                                ReadFade(read = dimRead && article.id in readIds) {
+                                    ArticleCard(
+                                        article = article,
+                                        mode = langMode,
+                                        machine = uiState.machineTranslations,
+                                        isRead = dimRead && article.id in readIds,
+                                        isBookmarked = isSaved,
+                                        onClick = {
+                                            preferences.markRead(article.id)
+                                            onArticleClick(article.id)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (uiState.isLoadingMore && pageIndex == pagerState.currentPage) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     }
@@ -336,9 +553,7 @@ fun FeedScreen(
             onScopeSelected = { viewModel.selectScope(it) },
             onSettingsClick = onAboutClick,
             onScrollTop = {
-                coroutineScope.launch {
-                    if (isGridView) gridState.animateScrollToItem(0) else listState.animateScrollToItem(0)
-                }
+                scrollActiveToTop?.invoke()
             },
             onRefresh = { viewModel.refresh() },
             isGridView = isGridView,
@@ -367,9 +582,19 @@ fun CategoryTabs(
     selectedCategory: String,
     onCategorySelected: (String) -> Unit
 ) {
+    val listState = rememberLazyListState()
+    val selectedIndex = remember(selectedCategory, categories) {
+        categories.indexOfFirst { it.id == selectedCategory }.coerceAtLeast(0)
+    }
+
+    LaunchedEffect(selectedIndex) {
+        listState.animateScrollToItem((selectedIndex - 1).coerceAtLeast(0))
+    }
+
     // Compact tabs (~36dp instead of 48dp): text + a 2dp underline on the selected one
     Surface(color = MaterialTheme.colorScheme.surface) {
         LazyRow(
+            state = listState,
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 6.dp)
         ) {
@@ -441,7 +666,8 @@ fun ArticleCard(
     mode: ArticleLangMode,
     machine: MachineTranslations,
     onClick: () -> Unit,
-    isRead: Boolean = false
+    isRead: Boolean = false,
+    isBookmarked: Boolean = false
 ) {
     val title = article.titlePair(machine).let { if (article.isForeign()) it.shown(mode) else Shown(article.title, null) }
     val takeaways = article.takeawayPairs(machine)
@@ -458,7 +684,7 @@ fun ArticleCard(
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            // Source badge + Category + Time
+            // Source badge + Category + Time + Bookmark
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -486,6 +712,15 @@ fun ArticleCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
+                if (isBookmarked) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Default.Bookmark,
+                        contentDescription = "Đã lưu",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -571,7 +806,8 @@ fun ArticleGridCard(
     article: ArticleEntity,
     mode: ArticleLangMode,
     machine: MachineTranslations,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    isBookmarked: Boolean = false
 ) {
     val title = article.titlePair(machine).let { if (article.isForeign()) it.shown(mode) else Shown(article.title, null) }
     val firstTakeaway = article.takeawayPairs(machine).firstOrNull()
@@ -588,19 +824,39 @@ fun ArticleGridCard(
     ) {
         Column {
             if (!article.thumbnail.isNullOrBlank()) {
-                AsyncImage(
-                    model = article.thumbnail,
-                    contentDescription = "Hình ảnh bài viết",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(105.dp)
-                        .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                )
+                Box {
+                    AsyncImage(
+                        model = article.thumbnail,
+                        contentDescription = "Hình ảnh bài viết",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(105.dp)
+                            .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                    )
+                    if (isBookmarked) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp),
+                            shape = RoundedCornerShape(4.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Bookmark,
+                                contentDescription = "Đã lưu",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(3.dp)
+                                    .size(12.dp)
+                            )
+                        }
+                    }
+                }
             }
 
             Column(modifier = Modifier.padding(10.dp)) {
-                // Source badge + Relative time
+                // Source badge + Relative time + Bookmark
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -625,6 +881,15 @@ fun ArticleGridCard(
                         color = TextSecondary,
                         maxLines = 1
                     )
+                    if (isBookmarked && article.thumbnail.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Default.Bookmark,
+                            contentDescription = "Đã lưu",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
