@@ -48,4 +48,4 @@ SOURCES = {
 BATCH_SIZE = 20
 MAX_ARTICLES_PER_FEED = 10
 REQUEST_TIMEOUT = 10
-USER_AGENT = "MaNewsBot/1.0 (+https://github.com/TaoLaoVN/MaNews)"
+USER_AGENT = "MaNews/1.0 (+https://github.com/TaoLaoVN/MaNews)"
