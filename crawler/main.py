@@ -2,7 +2,7 @@ import sys
 import time
 from typing import List, Dict
 from config import SOURCES, BATCH_SIZE
-from fetcher import fetch_feed_items, fetch_article_content
+from fetcher import fetch_feed_items, fetch_article
 from summarizer import extract_takeaways_and_highlights
 from ingest import check_existing_urls, push_articles_to_worker
 from translator import run_translation_phase
@@ -67,7 +67,9 @@ def run_pipeline() -> int:
 
     for idx, item in enumerate(new_items, 1):
         url = item["url"]
-        body = fetch_article_content(url)
+        body, og_image = fetch_article(url)
+        if not item.get("thumbnail") and og_image:
+            item["thumbnail"] = og_image
         time.sleep(0.5)  # Polite delay between requests
 
         if not body or len(body) < 150:

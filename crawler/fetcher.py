@@ -34,6 +34,17 @@ def extract_thumbnail_from_entry(entry) -> Optional[str]:
             if "image" in media.get("type", "") or media.get("medium") == "image":
                 return media.get("url")
 
+    # BBC and others publish <media:thumbnail>; some feeds (TechCrunch) give <media:content> with no type
+    if getattr(entry, "media_thumbnail", None):
+        for media in entry.media_thumbnail:
+            if media.get("url"):
+                return media["url"]
+    if getattr(entry, "media_content", None):
+        for media in entry.media_content:
+            url = media.get("url") or ""
+            if re.search(r"\.(jpe?g|png|webp|gif)(\?|$)", url, re.IGNORECASE):
+                return url
+
     if hasattr(entry, "enclosures") and entry.enclosures:
         for enc in entry.enclosures:
             if "image" in enc.get("type", ""):
@@ -124,8 +135,24 @@ def fetch_feed_items(feed_url: str, max_items: int = 15, retries: int = 3) -> Li
     return items
 
 
-def fetch_article_content(url: str) -> Optional[str]:
-    """Downloads webpage via requests and extracts clean article body using trafilatura."""
+_OG_META_RE = re.compile(r"<meta\b[^>]*>", re.IGNORECASE)
+_OG_KEY_RE = re.compile(r"""(?:property|name)\s*=\s*["'](?:og:image|twitter:image)["']""", re.IGNORECASE)
+_OG_CONTENT_RE = re.compile(r"""content\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
+
+
+def extract_og_image(html: bytes) -> Optional[str]:
+    """Thumbnail fallback for feeds without images: the page's og:image / twitter:image."""
+    head = html[:200000].decode("utf-8", errors="ignore")
+    for tag in _OG_META_RE.findall(head):
+        if _OG_KEY_RE.search(tag):
+            m = _OG_CONTENT_RE.search(tag)
+            if m and m.group(1).startswith("http"):
+                return m.group(1).replace("&amp;", "&")
+    return None
+
+
+def fetch_article(url: str):
+    """Downloads the page once; returns (clean body text or None, og:image or None)."""
     headers = {
         "User-Agent": USER_AGENT,
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
@@ -133,13 +160,18 @@ def fetch_article_content(url: str) -> Optional[str]:
     try:
         resp = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
         if resp.status_code != 200:
-            return None
+            return None, None
         text = trafilatura.extract(
             resp.content,  # bytes: let trafilatura detect charset (resp.text mis-decodes UTF-8 pages without a header charset)
             include_comments=False,
             include_tables=False,
             no_fallback=False
         )
-        return text.strip() if text else None
+        return (text.strip() if text else None), extract_og_image(resp.content)
     except Exception:
-        return None
+        return None, None
+
+
+def fetch_article_content(url: str) -> Optional[str]:
+    """Downloads webpage via requests and extracts clean article body using trafilatura."""
+    return fetch_article(url)[0]

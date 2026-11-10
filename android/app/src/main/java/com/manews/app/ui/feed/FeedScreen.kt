@@ -14,7 +14,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ViewList
@@ -142,14 +146,32 @@ fun FeedScreen(
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    IconButton(onClick = onAboutClick, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            imageVector = Icons.Default.Settings,
-                            contentDescription = "Cài đặt",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
                 }
+            }
+        },
+        bottomBar = {
+            // One-thumb navigation: scope switch + settings live at the bottom
+            NavigationBar(modifier = Modifier.height(72.dp)) {
+                val scopes = listOf(
+                    Triple(NewsScope.ALL, "Tất cả", Icons.Default.Home),
+                    Triple(NewsScope.DOMESTIC, "Trong nước", Icons.Default.LocationOn),
+                    Triple(NewsScope.INTERNATIONAL, "Quốc tế", Icons.Default.Public),
+                    Triple(NewsScope.RUSSIA, "Nga", Icons.Default.Flag)
+                )
+                scopes.forEach { (scope, label, icon) ->
+                    NavigationBarItem(
+                        selected = uiState.selectedScope == scope,
+                        onClick = { viewModel.selectScope(scope) },
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+                NavigationBarItem(
+                    selected = false,
+                    onClick = onAboutClick,
+                    icon = { Icon(Icons.Default.Settings, contentDescription = "Cài đặt") },
+                    label = { Text("Cài đặt", maxLines = 1, style = MaterialTheme.typography.labelSmall) }
+                )
             }
         }
     ) { paddingValues ->
@@ -163,12 +185,6 @@ fun FeedScreen(
                 categories = viewModel.categories,
                 selectedCategory = uiState.selectedCategory,
                 onCategorySelected = { viewModel.selectCategory(it) }
-            )
-
-            // Scope Filter (All / Domestic / International)
-            ScopeFilterBar(
-                selectedScope = uiState.selectedScope,
-                onScopeSelected = { viewModel.selectScope(it) }
             )
 
             // Only shown when the on-device language pack could not be downloaded
