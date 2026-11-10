@@ -13,13 +13,13 @@ interface ArticleDao {
     @Query("SELECT * FROM articles ORDER BY publishedAt DESC")
     fun getAllArticlesFlow(): Flow<List<ArticleEntity>>
 
-    @Query("SELECT * FROM articles WHERE categoryId = :categoryId ORDER BY publishedAt DESC")
+    @Query("SELECT * FROM articles WHERE (categoryId = :categoryId OR category = :categoryId) ORDER BY publishedAt DESC")
     fun getArticlesByCategoryFlow(categoryId: String): Flow<List<ArticleEntity>>
 
     @Query("SELECT * FROM articles WHERE lang = :lang ORDER BY publishedAt DESC")
     fun getArticlesByLangFlow(lang: String): Flow<List<ArticleEntity>>
 
-    @Query("SELECT * FROM articles WHERE categoryId = :categoryId AND lang = :lang ORDER BY publishedAt DESC")
+    @Query("SELECT * FROM articles WHERE (categoryId = :categoryId OR category = :categoryId) AND lang = :lang ORDER BY publishedAt DESC")
     fun getArticlesByCategoryAndLangFlow(categoryId: String, lang: String): Flow<List<ArticleEntity>>
 
     @Transaction

@@ -8,27 +8,32 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val LightColorScheme = lightColorScheme(
     primary = RedPrimary,
     onPrimary = SlateCard,
+    primaryContainer = Color(0xFFFFEBEE),
+    onPrimaryContainer = Color(0xFFB71C1C),
     background = SlateBackground,
     onBackground = TextPrimary,
     surface = SlateCard,
     onSurface = TextPrimary,
-    surfaceVariant = SlateBorder,
+    surfaceVariant = Color(0xFFF1F5F9),
     onSurfaceVariant = TextSecondary
 )
 
 private val DarkColorScheme = darkColorScheme(
     primary = RedPrimary,
     onPrimary = SlateCard,
+    primaryContainer = Color(0xFF3B1F22),
+    onPrimaryContainer = Color(0xFFFFCDD2),
     background = SlateBackgroundDark,
     onBackground = TextPrimaryDark,
     surface = SlateCardDark,
     onSurface = TextPrimaryDark,
-    surfaceVariant = SlateCardDark,
+    surfaceVariant = Color(0xFF1E293B),
     onSurfaceVariant = TextSecondaryDark
 )
 

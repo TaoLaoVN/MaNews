@@ -1,0 +1,36 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="0"
+        android:translateY="0">
+        <!-- Newspaper Card Base -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M32,26 L66,26 C68.2,26 70,27.8 70,30 L70,34 L76,34 C78.2,34 80,35.8 80,38 L80,78 C80,80.2 78.2,82 76,82 L36,82 C33.8,82 32,80.2 32,78 L32,26 Z" />
+        <!-- Shadow / Fold Accent -->
+        <path
+            android:fillColor="#E0E0E0"
+            android:pathData="M66,26 L70,34 L66,34 Z" />
+        <!-- App Initial "M" / Header Icon in Primary Color -->
+        <path
+            android:fillColor="#D32F2F"
+            android:pathData="M38,40 L42,40 L46,47 L50,40 L54,40 L54,54 L49.5,54 L49.5,45.5 L46,51.5 L42.5,45.5 L42.5,54 L38,54 Z" />
+        <!-- Fast Lightning / 30s Spark Badge -->
+        <path
+            android:fillColor="#FFA000"
+            android:pathData="M66,39 L60,49 L65,49 L62,56 L70,46 L65,46 Z" />
+        <!-- 3 Takeaway Summary Lines -->
+        <path
+            android:fillColor="#D32F2F"
+            android:pathData="M38,60 L74,60 C74.8,60 75.5,60.7 75.5,61.5 C75.5,62.3 74.8,63 74,63 L38,63 C37.2,63 36.5,62.3 36.5,61.5 C36.5,60.7 37.2,60 38,60 Z" />
+        <path
+            android:fillColor="#757575"
+            android:pathData="M38,66 L74,66 C74.8,66 75.5,66.7 75.5,67.5 C75.5,68.3 74.8,69 74,69 L38,69 C37.2,69 36.5,68.3 36.5,67.5 C36.5,66.7 37.2,66 38,66 Z" />
+        <path
+            android:fillColor="#9E9E9E"
+            android:pathData="M38,72 L62,72 C62.8,72 63.5,72.7 63.5,73.5 C63.5,74.3 62.8,75 62,75 L38,75 C37.2,75 36.5,74.3 36.5,73.5 C36.5,72.7 37.2,72 38,72 Z" />
+    </group>
+</vector>

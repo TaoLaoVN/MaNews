@@ -3,12 +3,17 @@ package com.manews.app
 import android.app.Application
 import com.manews.app.data.api.MaNewsApiService
 import com.manews.app.data.local.MaNewsDatabase
+import com.manews.app.data.local.UserPreferences
 import com.manews.app.data.repository.NewsRepository
 
 class MaNewsApp : Application() {
 
     val database: MaNewsDatabase by lazy {
         MaNewsDatabase.getInstance(this)
+    }
+
+    val preferences: UserPreferences by lazy {
+        UserPreferences(this)
     }
 
     val apiService: MaNewsApiService by lazy {

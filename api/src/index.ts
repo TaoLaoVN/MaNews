@@ -422,6 +422,64 @@ export default {
         return jsonResponse({ status: 'ok', service: 'MaNews API', version: '1.0.0' }, 200);
       }
 
+      // Privacy Policy (Public HTML endpoint for Google Play)
+      if (path === '/privacy' && request.method === 'GET') {
+        const html = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chính sách quyền riêng tư - MaNews</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #333; max-width: 800px; margin: 0 auto; padding: 24px; }
+    h1 { color: #D32F2F; border-bottom: 2px solid #eee; padding-bottom: 12px; }
+    h2 { color: #1f2937; margin-top: 24px; }
+    p, li { font-size: 15px; }
+    .contact-box { background: #f8fafc; border-left: 4px solid #D32F2F; padding: 16px; margin: 20px 0; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Chính Sách Quyền Riêng Tư (Privacy Policy)</h1>
+  <p><strong>Ứng dụng:</strong> MaNews - Đọc Báo Thông Minh</p>
+  <p><strong>Cập nhật lần cuối:</strong> 10/11/2026</p>
+  
+  <h2>1. Mục đích và Phạm vi</h2>
+  <p>MaNews là ứng dụng tổng hợp tin tức và tóm tắt thông minh. Chúng tôi tôn trọng quyền riêng tư của người dùng và cam kết bảo vệ dữ liệu cá nhân theo đúng các chính sách của Google Play.</p>
+
+  <h2>2. Dữ liệu chúng tôi thu thập</h2>
+  <p>MaNews <strong>KHÔNG</strong> thu thập bất kỳ thông tin nhận dạng cá nhân nào:</p>
+  <ul>
+    <li><strong>Không yêu cầu đăng ký tài khoản:</strong> Bạn có thể sử dụng toàn bộ tính năng mà không cần đăng nhập hay cung cấp email/số điện thoại.</li>
+    <li><strong>Không theo dõi vị trí:</strong> Ứng dụng không yêu cầu quyền GPS hay vị trí thiết bị.</li>
+    <li><strong>Không truy cập danh bạ, ảnh hay tệp cá nhân:</strong> Ứng dụng chỉ sử dụng quyền truy cập Internet để tải nội dung tin tức từ máy chủ.</li>
+  </ul>
+
+  <h2>3. Lưu trữ dữ liệu cục bộ trên thiết bị</h2>
+  <p>Ứng dụng chỉ sử dụng bộ nhớ đệm cục bộ (Room SQLite Database) trên thiết bị của bạn nhằm lưu trữ tạm các bản tóm tắt bài viết để bạn có thể đọc khi mất kết nối mạng. Bạn có thể xóa dữ liệu này bất cứ lúc nào bằng cách xóa bộ nhớ đệm (Cache) của ứng dụng trong phần Cài đặt thiết bị.</p>
+
+  <h2>4. Bản quyền và Liên kết bên ngoài</h2>
+  <p>MaNews chỉ hiển thị các câu tóm tắt (takeaways) và câu trích dẫn nổi bật (dưới 25% dung lượng bài báo). Khi bạn bấm "Đọc bài gốc", ứng dụng sẽ mở trang web của tòa soạn báo tương ứng qua trình duyệt (Chrome Custom Tabs). Việc bạn tương tác trên trang web của tòa soạn sẽ tuân theo chính sách quyền riêng tư của chính cơ quan báo chí đó.</p>
+
+  <h2>5. Quyền trẻ em</h2>
+  <p>Ứng dụng của chúng tôi không hướng đến đối tượng trẻ em dưới 13 tuổi và không cố ý thu thập dữ liệu cá nhân của trẻ em.</p>
+
+  <h2>6. Yêu cầu hỗ trợ và Liên hệ</h2>
+  <div class="contact-box">
+    <p>Nếu bạn có bất kỳ câu hỏi nào về chính sách quyền riêng tư hoặc muốn gửi yêu cầu khiếu nại bản quyền/gỡ nguồn tin, xin vui lòng liên hệ:</p>
+    <p><strong>Nhà phát triển:</strong> MaNews Team</p>
+    <p><strong>Email liên hệ:</strong> <a href="mailto:mahung09.12@gmail.com">mahung09.12@gmail.com</a></p>
+  </div>
+</body>
+</html>`;
+        return new Response(html, {
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'public, max-age=3600',
+            ...CORS_HEADERS,
+          },
+        });
+      }
+
       return jsonResponse({ error: 'Not Found' }, 404);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);

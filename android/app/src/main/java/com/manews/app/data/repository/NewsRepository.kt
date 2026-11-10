@@ -115,7 +115,7 @@ class NewsRepository(
             source = source,
             sourceId = sourceId,
             category = category,
-            categoryId = categoryId,
+            categoryId = categoryId ?: category,
             lang = lang,
             thumbnail = thumbnail,
             publishedAt = publishedAt,

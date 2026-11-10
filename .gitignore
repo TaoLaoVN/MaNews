@@ -18,6 +18,11 @@ node_modules/
 .env.local
 *.pem
 *.key
+*.jks
+*.keystore
+keystore.properties
+KEY_INFO.txt
+keystore/
 
 # Test outputs
 test_results.json

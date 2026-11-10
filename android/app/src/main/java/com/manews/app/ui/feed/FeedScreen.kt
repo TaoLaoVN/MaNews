@@ -7,10 +7,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.manews.app.data.local.ArticleEntity
+import com.manews.app.data.local.UserPreferences
 import com.manews.app.data.repository.NewsScope
 import com.manews.app.ui.common.RelativeTimeFormatter
 import com.manews.app.ui.theme.RedPrimary
@@ -32,14 +40,18 @@ import com.manews.app.ui.theme.TextSecondary
 @Composable
 fun FeedScreen(
     viewModel: FeedViewModel,
+    preferences: UserPreferences,
     onArticleClick: (String) -> Unit,
     onAboutClick: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val isGridView by preferences.isGridView.collectAsState()
+
     val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
 
     // Detect when user scrolled near end of list to load more
-    val shouldLoadMore by remember {
+    val shouldLoadMoreList by remember {
         derivedStateOf {
             val totalItems = listState.layoutInfo.totalItemsCount
             val lastVisibleItem = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -47,8 +59,17 @@ fun FeedScreen(
         }
     }
 
-    LaunchedEffect(shouldLoadMore) {
-        if (shouldLoadMore && uiState.hasMore && !uiState.isLoadingMore) {
+    val shouldLoadMoreGrid by remember {
+        derivedStateOf {
+            val totalItems = gridState.layoutInfo.totalItemsCount
+            val lastVisibleItem = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            totalItems > 0 && lastVisibleItem >= totalItems - 4
+        }
+    }
+
+    LaunchedEffect(shouldLoadMoreList, shouldLoadMoreGrid, isGridView) {
+        val trigger = if (isGridView) shouldLoadMoreGrid else shouldLoadMoreList
+        if (trigger && uiState.hasMore && !uiState.isLoadingMore) {
             viewModel.loadMore()
         }
     }
@@ -89,6 +110,13 @@ fun FeedScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { preferences.toggleGridView() }) {
+                        Icon(
+                            imageVector = if (isGridView) Icons.Default.ViewList else Icons.Default.GridView,
+                            contentDescription = if (isGridView) "Chuyển sang dạng danh sách" else "Chuyển sang dạng lưới",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     IconButton(onClick = { viewModel.refresh() }) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
@@ -150,6 +178,42 @@ fun FeedScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         Button(onClick = { viewModel.refresh() }) {
                             Text("Tải lại")
+                        }
+                    }
+                }
+            } else if (isGridView) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(
+                        items = uiState.articles,
+                        key = { it.id }
+                    ) { article ->
+                        ArticleGridCard(
+                            article = article,
+                            onClick = { onArticleClick(article.id) }
+                        )
+                    }
+
+                    if (uiState.isLoadingMore) {
+                        item(span = { GridItemSpan(2) }) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.dp,
+                                    color = RedPrimary
+                                )
+                            }
                         }
                     }
                 }
@@ -357,6 +421,94 @@ fun ArticleCard(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ArticleGridCard(
+    article: ArticleEntity,
+    onClick: () -> Unit
+) {
+    ElevatedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+    ) {
+        Column {
+            if (!article.thumbnail.isNullOrBlank()) {
+                AsyncImage(
+                    model = article.thumbnail,
+                    contentDescription = "Hình ảnh bài viết",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(105.dp)
+                        .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                )
+            }
+
+            Column(modifier = Modifier.padding(10.dp)) {
+                // Source badge + Relative time
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = article.source,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = RelativeTimeFormatter.format(article.publishedAt),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
+                        color = TextSecondary,
+                        maxLines = 1
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Title
+                Text(
+                    text = article.title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 18.sp
+                    ),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                // 1 takeaway preview if available
+                if (article.takeaways.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "• ${article.takeaways.first()}",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = TextSecondary,
+                            lineHeight = 15.sp,
+                            fontSize = 11.sp
+                        ),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

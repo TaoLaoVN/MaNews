@@ -1,0 +1,82 @@
+package com.manews.app.data.local
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class AppThemeMode(val title: String) {
+    SYSTEM("Theo hệ thống"),
+    LIGHT("Giao diện sáng"),
+    DARK("Giao diện tối")
+}
+
+enum class FontSizeScale(val title: String, val scale: Float) {
+    SMALL("Nhỏ", 0.88f),
+    MEDIUM("Chuẩn", 1.0f),
+    LARGE("Lớn", 1.18f)
+}
+
+class UserPreferences(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val _themeMode = MutableStateFlow(loadThemeMode())
+    val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
+
+    private val _fontSize = MutableStateFlow(loadFontSize())
+    val fontSize: StateFlow<FontSizeScale> = _fontSize.asStateFlow()
+
+    private val _isGridView = MutableStateFlow(loadIsGridView())
+    val isGridView: StateFlow<Boolean> = _isGridView.asStateFlow()
+
+    private fun loadThemeMode(): AppThemeMode {
+        val name = prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name)
+        return try {
+            AppThemeMode.valueOf(name ?: AppThemeMode.SYSTEM.name)
+        } catch (_: Exception) {
+            AppThemeMode.SYSTEM
+        }
+    }
+
+    private fun loadFontSize(): FontSizeScale {
+        val name = prefs.getString(KEY_FONT_SIZE, FontSizeScale.MEDIUM.name)
+        return try {
+            FontSizeScale.valueOf(name ?: FontSizeScale.MEDIUM.name)
+        } catch (_: Exception) {
+            FontSizeScale.MEDIUM
+        }
+    }
+
+    private fun loadIsGridView(): Boolean {
+        return prefs.getBoolean(KEY_IS_GRID_VIEW, false)
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+        _themeMode.value = mode
+    }
+
+    fun setFontSize(scale: FontSizeScale) {
+        prefs.edit().putString(KEY_FONT_SIZE, scale.name).apply()
+        _fontSize.value = scale
+    }
+
+    fun setGridView(isGrid: Boolean) {
+        prefs.edit().putBoolean(KEY_IS_GRID_VIEW, isGrid).apply()
+        _isGridView.value = isGrid
+    }
+
+    fun toggleGridView() {
+        setGridView(!_isGridView.value)
+    }
+
+    companion object {
+        private const val PREFS_NAME = "manews_user_preferences"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_FONT_SIZE = "font_size"
+        private const val KEY_IS_GRID_VIEW = "is_grid_view"
+    }
+}
