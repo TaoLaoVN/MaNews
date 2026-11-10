@@ -44,6 +44,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r crawler/requirements.txt
 
+      - name: Debug VnExpress Connectivity
+        run: |
+          curl -sI -A "MaNewsBot/1.0 (+https://github.com/TaoLaoVN/MaNews)" https://vnexpress.net/rss/thoi-su.rss || true
+          curl -sL -A "MaNewsBot/1.0 (+https://github.com/TaoLaoVN/MaNews)" https://vnexpress.net/rss/thoi-su.rss | head -n 20 || true
+
       - name: Run Crawler
         env:
           WORKER_API_URL: ${{ secrets.WORKER_API_URL }}
