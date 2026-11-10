@@ -425,8 +425,10 @@ def run_translation_phase(api_url: str = cfg.WORKER_API_URL, key: str = cfg.INGE
     """Translates as many pending foreign-language articles as the quota allows. Returns how many were upgraded."""
     gemini_keys = parse_api_keys(cfg.GEMINI_API_KEY)
     muse_keys = parse_api_keys(cfg.MUSE_API_KEY)
-    if not gemini_keys and not muse_keys:
-        print("[Translate] No GEMINI_API_KEY / MUSE_API_KEY set; foreign articles stay untranslated (app uses ML Kit).")
+    import muse_web
+    web_on = muse_web.state_available()
+    if not gemini_keys and not muse_keys and not web_on:
+        print("[Translate] No GEMINI_API_KEY / MUSE_API_KEY / MUSE_WEB_STATE set; foreign articles stay untranslated (app uses ML Kit).")
         return 0
 
     # provider name -> (guard, call function). Each guard is used by exactly one worker, so no locking is needed.
@@ -438,13 +440,16 @@ def run_translation_phase(api_url: str = cfg.WORKER_API_URL, key: str = cfg.INGE
         print(f"[Translate] Muse ({cfg.MUSE_MODEL}): {len(muse_keys)} API key(s) configured.")
         providers["Muse"] = (QuotaGuard(api_url, key, api_keys=muse_keys, rpd=cfg.MUSE_RPD, rpm=cfg.MUSE_RPM,
                                         ratio=1.0, max_calls=cfg.MUSE_MAX_CALLS_PER_RUN), _call_muse)
+    if web_on:
+        print("[Translate] MuseWeb (unofficial muse.ai session) enabled.")
+        providers["MuseWeb"] = (muse_web.WebGuard(), muse_web.call_muse_web)
     if sum(g.run_budget for g, _ in providers.values()) <= 0:
         print("[Translate] No translation budget left for now; skipping.")
         return 0
 
     # One fetch round is capped by the Worker (30 articles); with several providers the budget is larger,
     # so keep fetching while a round makes progress.
-    max_rounds = max(1, cfg.TRANSLATE_MAX_ROUNDS) if len(providers) > 1 or "Muse" in providers else 1
+    max_rounds = max(1, cfg.TRANSLATE_MAX_ROUNDS) if len(providers) > 1 or "Muse" in providers or "MuseWeb" in providers else 1
     tally = {name: 0 for name in providers}
     lock = threading.Lock()
     done = 0
@@ -513,6 +518,10 @@ def _translation_worker(name: str, guard: QuotaGuard, call: Callable, tasks: "_B
         print(f"[Translate ERROR] {name} worker crashed: {type(e).__name__}")
         if batch is not None:
             tasks.requeue(batch)
+    finally:
+        close = getattr(guard, "close", None)  # MuseWeb keeps one browser per run; close it from this thread
+        if close:
+            close()
 
 
 class _BatchQueue:
