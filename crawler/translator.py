@@ -1,17 +1,25 @@
-"""Gemini English -> Vietnamese translation with strict free-tier quota protection.
+"""Gemini (English/Russian) -> Vietnamese translation with strict free-tier quota protection.
 
-Flow: English articles are ingested untranslated first (the app shows them via on-device ML Kit).
+Flow: foreign-language articles are ingested untranslated first (the app shows them via on-device ML Kit).
 This phase then upgrades them: it asks Gemini for a Vietnamese version of title/takeaways/highlights and
-re-ingests the article with the Vietnamese text in the main fields and the English in the *_original fields.
+re-ingests the article with the Vietnamese text in the main fields and the original in the *_original fields.
 
-Quota safety (the crawler runs on stateless CI, 24x/day):
+Several API keys may be configured (one per line in GEMINI_API_KEY). Gemini rate limits are per Google Cloud
+PROJECT, so extra keys only add capacity when each key belongs to a different project. Every key is tracked
+separately (own daily counter, own "exhausted" flag).
+
+Quota safety (the crawler runs on stateless CI, 24x/day), applied to EACH key:
   * Every request is reserved in a persistent per-day ledger (Worker /internal/gemini-usage) BEFORE it is sent.
   * Daily plan = GEMINI_RPD * GEMINI_RPD_USAGE_RATIO; each run also has a hard cap and a per-minute spacing.
   * If the ledger is unavailable the per-run cap shrinks to an even share of the daily plan.
-  * HTTP 429 stops translation for the rest of the day (flagged in the ledger); we never retry a 429.
+  * HTTP 429 marks that key exhausted for the rest of the day (flagged in the ledger); a 429 is never retried
+    on the same key, the request moves on to the next key (and counts against that key's quota).
   * Several articles share one request to save the (scarcest) daily request count.
+Keys are never logged or stored: the ledger and logs only use a short hash of the key.
 """
+import hashlib
 import json
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Dict, List, Optional
@@ -22,6 +30,7 @@ import config as cfg
 import ingest
 
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+WORKER_PENDING_LIMIT = 30  # the Worker never returns more than this per call
 
 SYSTEM_PROMPT = (
     "You are a professional news translator into Vietnamese. The source language is English or Russian "
@@ -49,6 +58,21 @@ RESPONSE_SCHEMA = {
 }
 
 
+def parse_api_keys(raw: Optional[str]) -> List[str]:
+    """Keys from a multi-line secret: one per line (commas/semicolons/spaces also split). Blanks and duplicates dropped."""
+    seen: List[str] = []
+    for part in re.split(r"[\s,;]+", raw or ""):
+        part = part.strip().strip("\"'")
+        if part and part not in seen:
+            seen.append(part)
+    return seen
+
+
+def key_id(api_key: str) -> str:
+    """Short, non-reversible label for a key (used in the ledger and logs instead of the key itself)."""
+    return hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:12]
+
+
 def quota_day(now: Optional[datetime] = None) -> str:
     """Quota day label. Google resets daily request quotas at midnight Pacific time."""
     now = now or datetime.now(timezone.utc)
@@ -59,60 +83,103 @@ def quota_day(now: Optional[datetime] = None) -> str:
         return (now - timedelta(hours=8)).strftime("%Y-%m-%d")
 
 
+class KeyState:
+    """Quota bookkeeping for one API key."""
+
+    def __init__(self, api_key: str, index: int):
+        self.api_key = api_key
+        self.id = key_id(api_key)
+        self.label = f"key #{index + 1}"
+        self.ledger_ok = False
+        self.run_budget = 0
+        self.used_run = 0
+        self.stopped = False
+        self.last_call: Optional[float] = None
+
+    @property
+    def usable(self) -> bool:
+        return not self.stopped and self.used_run < self.run_budget
+
+
 class QuotaGuard:
-    """Decides whether another Gemini request may be sent, and records every request that is."""
+    """Decides whether another Gemini request may be sent, with which key, and records every request sent."""
 
     def __init__(self, api_url: str = cfg.WORKER_API_URL, key: str = cfg.INGEST_KEY,
                  sleep: Callable[[float], None] = time.sleep,
                  clock: Callable[[], float] = time.monotonic,
-                 now: Optional[datetime] = None):
+                 now: Optional[datetime] = None,
+                 api_keys: Optional[List[str]] = None):
         self._api_url, self._key = api_url, key
         self._sleep, self._clock = sleep, clock
         self.day = quota_day(now)
         self.daily_plan = max(0, int(cfg.GEMINI_RPD * cfg.GEMINI_RPD_USAGE_RATIO))
         self.min_interval = 60.0 / max(1, cfg.GEMINI_RPM) + 1.0
-        self.stopped = False
-        self.used_run = 0
-        self._last_call: Optional[float] = None
 
-        usage = ingest.get_gemini_usage(self.day, api_url, key)
-        self.ledger_ok = usage is not None
+        keys = api_keys if api_keys is not None else parse_api_keys(cfg.GEMINI_API_KEY)
+        self.keys = [KeyState(k, i) for i, k in enumerate(keys)]
+        for ks in self.keys:
+            self._init_key(ks)
+
+    def _init_key(self, ks: KeyState) -> None:
+        usage = ingest.get_gemini_usage(self.day, self._api_url, self._key, key_id=ks.id)
+        ks.ledger_ok = usage is not None
         if usage is None:
             share = self.daily_plan // max(1, cfg.CRAWLER_RUNS_PER_DAY)
-            self.run_budget = min(cfg.GEMINI_MAX_CALLS_PER_RUN, max(1, share)) if self.daily_plan > 0 else 0
-            print(f"[Quota] Ledger unavailable -> conservative per-run budget {self.run_budget}")
+            ks.run_budget = min(cfg.GEMINI_MAX_CALLS_PER_RUN, max(1, share)) if self.daily_plan > 0 else 0
+            print(f"[Quota] {ks.label}: ledger unavailable -> conservative per-run budget {ks.run_budget}")
         else:
             remaining = 0 if usage["exhausted"] else max(0, self.daily_plan - usage["calls"])
-            self.run_budget = min(cfg.GEMINI_MAX_CALLS_PER_RUN, remaining)
-            print(f"[Quota] Day {self.day}: used {usage['calls']}/{self.daily_plan} planned "
-                  f"(exhausted={usage['exhausted']}) -> run budget {self.run_budget}")
+            ks.run_budget = min(cfg.GEMINI_MAX_CALLS_PER_RUN, remaining)
+            print(f"[Quota] {ks.label} day {self.day}: used {usage['calls']}/{self.daily_plan} planned "
+                  f"(exhausted={usage['exhausted']}) -> run budget {ks.run_budget}")
 
-    def acquire(self) -> bool:
-        """Reserves one request. False means: do not call Gemini."""
-        if self.stopped or self.used_run >= self.run_budget:
-            return False
-        if self._last_call is not None:
-            wait = self.min_interval - (self._clock() - self._last_call)
+    # Totals across keys
+    @property
+    def run_budget(self) -> int:
+        return sum(k.run_budget for k in self.keys)
+
+    @property
+    def used_run(self) -> int:
+        return sum(k.used_run for k in self.keys)
+
+    @property
+    def stopped(self) -> bool:
+        """True when no key can be used any more in this run."""
+        return not any(k.usable for k in self.keys)
+
+    def acquire(self) -> Optional[KeyState]:
+        """Reserves one request on the key that may send soonest. None means: do not call Gemini."""
+        usable = [k for k in self.keys if k.usable]
+        if not usable:
+            return None
+
+        def ready_at(k: KeyState) -> float:
+            return -float("inf") if k.last_call is None else k.last_call + self.min_interval
+
+        ks = min(usable, key=lambda k: (ready_at(k), k.used_run))
+        if ks.last_call is not None:
+            wait = ready_at(ks) - self._clock()
             if wait > 0:
                 self._sleep(wait)
-        if self.ledger_ok and not ingest.add_gemini_usage(self.day, add_calls=1,
-                                                          api_url=self._api_url, key=self._key):
-            print("[Quota] Could not record usage in the ledger; stopping to stay safe.")
-            self.stopped = True
-            return False
-        self.used_run += 1
-        self._last_call = self._clock()
-        return True
+        if ks.ledger_ok and not ingest.add_gemini_usage(self.day, add_calls=1, api_url=self._api_url,
+                                                        key=self._key, key_id=ks.id):
+            print(f"[Quota] {ks.label}: could not record usage in the ledger; not using it, to stay safe.")
+            ks.stopped = True
+            return self.acquire()
+        ks.used_run += 1
+        ks.last_call = self._clock()
+        return ks
 
-    def mark_exhausted(self) -> None:
-        """Gemini said 429: no more requests today (for any run)."""
-        self.stopped = True
-        if self.ledger_ok:
-            ingest.add_gemini_usage(self.day, add_calls=0, exhausted=True,
-                                    api_url=self._api_url, key=self._key)
+    def mark_exhausted(self, ks: KeyState) -> None:
+        """Gemini said 429 for this key: no more requests with it today (for any run)."""
+        ks.stopped = True
+        if ks.ledger_ok:
+            ingest.add_gemini_usage(self.day, add_calls=0, exhausted=True, api_url=self._api_url,
+                                    key=self._key, key_id=ks.id)
 
-    def stop(self) -> None:
-        self.stopped = True
+    def stop_key(self, ks: KeyState) -> None:
+        """Key rejected (invalid/forbidden/bad request): don't use it again in this run."""
+        ks.stopped = True
 
 
 def _nonempty_str_list(value, expected_len: int) -> bool:
@@ -121,7 +188,7 @@ def _nonempty_str_list(value, expected_len: int) -> bool:
 
 
 def validate_translation(src: Dict, tr: Dict) -> bool:
-    """A translation is only used when it lines up 1:1 with the English source."""
+    """A translation is only used when it lines up 1:1 with the source article."""
     if not isinstance(tr, dict) or tr.get("id") != src["id"]:
         return False
     title = tr.get("title")
@@ -147,15 +214,21 @@ def _call_gemini(articles: List[Dict], guard: QuotaGuard) -> Optional[List[Dict]
         },
     }
     url = GEMINI_ENDPOINT.format(model=cfg.GEMINI_MODEL)
-    headers = {"Content-Type": "application/json", "x-goog-api-key": cfg.GEMINI_API_KEY}
 
-    for attempt in (1, 2):  # at most one retry, and only for transient failures; each try is quota-reserved
-        if not guard.acquire():
+    transient_failures = 0
+    # Every iteration reserves (and so consumes) quota, so this loop is bounded by the keys' run budgets.
+    while True:
+        ks = guard.acquire()
+        if ks is None:
             return None
+        headers = {"Content-Type": "application/json", "x-goog-api-key": ks.api_key}
         try:
             resp = requests.post(url, headers=headers, json=body, timeout=cfg.GEMINI_TIMEOUT)
         except requests.RequestException as e:
-            print(f"[Translate WARN] attempt {attempt}: network error: {type(e).__name__}")
+            print(f"[Translate WARN] {ks.label}: network error: {type(e).__name__}")
+            transient_failures += 1
+            if transient_failures > 1:
+                return None
             continue
 
         if resp.status_code == 200:
@@ -167,17 +240,18 @@ def _call_gemini(articles: List[Dict], guard: QuotaGuard) -> Optional[List[Dict]
                 print(f"[Translate WARN] unparsable Gemini response: {type(e).__name__}")
                 return None
         if resp.status_code == 429:
-            print("[Translate] Gemini returned 429 (quota). Stopping translation for today.")
-            guard.mark_exhausted()
-            return None
+            print(f"[Translate] {ks.label}: Gemini returned 429 (quota). It is done for today; trying another key.")
+            guard.mark_exhausted(ks)
+            continue  # never the same key again; another key (if any) takes the request
         if resp.status_code >= 500:
-            print(f"[Translate WARN] attempt {attempt}: Gemini HTTP {resp.status_code}")
+            print(f"[Translate WARN] {ks.label}: Gemini HTTP {resp.status_code}")
+            transient_failures += 1
+            if transient_failures > 1:
+                return None
             continue
-        # 400/401/403/404...: bad key/model/request. Retrying cannot help.
-        print(f"[Translate ERROR] Gemini HTTP {resp.status_code}: {resp.text[:200]}")
-        guard.stop()
-        return None
-    return None
+        # 400/401/403/404...: bad key/model/request. Retrying the same key cannot help.
+        print(f"[Translate ERROR] {ks.label}: Gemini HTTP {resp.status_code}: {resp.text[:200]}")
+        guard.stop_key(ks)
 
 
 def _make_batches(articles: List[Dict]) -> List[List[Dict]]:
@@ -218,17 +292,19 @@ def to_ingest_dto(src: Dict, tr: Dict) -> Dict:
 
 
 def run_translation_phase(api_url: str = cfg.WORKER_API_URL, key: str = cfg.INGEST_KEY) -> int:
-    """Translates as many pending English articles as the quota allows. Returns how many were upgraded."""
-    if not cfg.GEMINI_API_KEY:
-        print("[Translate] GEMINI_API_KEY not set; English articles stay untranslated (app uses ML Kit).")
+    """Translates as many pending foreign-language articles as the quota allows. Returns how many were upgraded."""
+    if not parse_api_keys(cfg.GEMINI_API_KEY):
+        print("[Translate] GEMINI_API_KEY not set; foreign articles stay untranslated (app uses ML Kit).")
         return 0
 
     guard = QuotaGuard(api_url, key)
+    print(f"[Translate] {len(guard.keys)} API key(s) configured.")
     if guard.run_budget <= 0:
         print("[Translate] No Gemini budget left for now; skipping.")
         return 0
 
-    pending = ingest.fetch_pending_translation(guard.run_budget * max(1, cfg.GEMINI_BATCH_ARTICLES), api_url, key)
+    limit = min(WORKER_PENDING_LIMIT, guard.run_budget * max(1, cfg.GEMINI_BATCH_ARTICLES))
+    pending = ingest.fetch_pending_translation(limit, api_url, key)
     # Short news briefs (common for Russian wires) have takeaways but no highlights; they are still translated.
     pending = [a for a in pending if a.get("takeaways")]
     if not pending:
@@ -240,7 +316,7 @@ def run_translation_phase(api_url: str = cfg.WORKER_API_URL, key: str = cfg.INGE
     for batch in _make_batches(pending):
         results = _call_gemini(batch, guard)
         if results is None:
-            if guard.stopped or guard.used_run >= guard.run_budget:
+            if guard.stopped:
                 break
             continue
 

@@ -53,7 +53,9 @@ jobs:
         env:
           WORKER_API_URL: ${{ secrets.WORKER_API_URL }}
           INGEST_KEY: ${{ secrets.INGEST_KEY }}
-          # Optional: without it English articles stay untranslated and the app translates on-device (ML Kit).
+          # Optional: without it foreign articles stay untranslated and the app translates on-device (ML Kit).
+          # May hold SEVERAL keys, one per line (each key from a different Google Cloud project: Gemini
+          # limits are per project). Quota is tracked per key.
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           # Optional tuning (repository Variables). Set RPM/RPD to the limits AI Studio shows for your key.
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}

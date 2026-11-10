@@ -22,6 +22,7 @@ def _env_float(name: str, default: float) -> float:
 # Gemini translation (English -> Vietnamese). Limits change often and differ per model/project:
 # set GEMINI_RPM / GEMINI_RPD to the values shown for your key in Google AI Studio.
 # Defaults are deliberately conservative. Use a FREE-tier key (a billed key turns overruns into charges).
+# GEMINI_API_KEY may contain several keys, one per line. Limits below apply to EACH key.
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-2.5-flash-lite"
 GEMINI_RPM = _env_int("GEMINI_RPM", 5)                      # requests per minute allowed for the model

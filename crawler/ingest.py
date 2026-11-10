@@ -55,12 +55,16 @@ def fetch_pending_translation(limit: int, api_url: str = WORKER_API_URL, key: st
         return []
 
 
-def get_gemini_usage(day: str, api_url: str = WORKER_API_URL, key: str = INGEST_KEY) -> Optional[Dict]:
-    """Persisted Gemini call count for a quota day, or None when the ledger is unavailable (e.g. not migrated)."""
+def get_gemini_usage(day: str, api_url: str = WORKER_API_URL, key: str = INGEST_KEY,
+                     key_id: Optional[str] = None) -> Optional[Dict]:
+    """Persisted Gemini call count for a quota day (and API key id), or None when the ledger is unavailable."""
     try:
+        params = {"day": day}
+        if key_id:
+            params["key_id"] = key_id
         resp = requests.get(
             f"{api_url.rstrip('/')}/internal/gemini-usage",
-            params={"day": day}, headers=_headers(key), timeout=15,
+            params=params, headers=_headers(key), timeout=15,
         )
         if resp.status_code != 200:
             print(f"[Quota WARN] usage ledger returned {resp.status_code}")
@@ -73,12 +77,16 @@ def get_gemini_usage(day: str, api_url: str = WORKER_API_URL, key: str = INGEST_
 
 
 def add_gemini_usage(day: str, add_calls: int = 0, exhausted: bool = False,
-                     api_url: str = WORKER_API_URL, key: str = INGEST_KEY) -> bool:
+                     api_url: str = WORKER_API_URL, key: str = INGEST_KEY,
+                     key_id: Optional[str] = None) -> bool:
     """Adds to the day's call counter and/or flags the day as exhausted. True only if the ledger accepted it."""
     try:
+        payload = {"day": day, "add_calls": add_calls, "exhausted": exhausted}
+        if key_id:
+            payload["key_id"] = key_id
         resp = requests.post(
             f"{api_url.rstrip('/')}/internal/gemini-usage",
-            json={"day": day, "add_calls": add_calls, "exhausted": exhausted},
+            json=payload,
             headers=_headers(key), timeout=15,
         )
         return resp.status_code == 200

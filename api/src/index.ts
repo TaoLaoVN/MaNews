@@ -235,20 +235,32 @@ export default {
           return jsonResponse({ error: 'Unauthorized: Invalid or missing X-Ingest-Key' }, 401);
         }
         try {
+          // One row per quota day and API key. The `day` column holds "YYYY-MM-DD" (no key) or
+          // "YYYY-MM-DD#<key_id>" (key_id = short hash of the key, never the key), so no schema change is needed.
+          const rowId = (day: string, keyId: string | null | undefined): string | null => {
+            if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+            if (keyId == null || keyId === '') return day;
+            return /^[0-9a-f]{8,32}$/.test(keyId) ? `${day}#${keyId}` : null;
+          };
+
           if (request.method === 'GET') {
             const day = url.searchParams.get('day') || '';
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
-              return jsonResponse({ error: 'day=YYYY-MM-DD required' }, 400);
+            const id = rowId(day, url.searchParams.get('key_id'));
+            if (!id) {
+              return jsonResponse({ error: 'day=YYYY-MM-DD (and optional hex key_id) required' }, 400);
             }
             const row = await env.DB.prepare(
               'SELECT calls, exhausted FROM gemini_usage WHERE day = ?'
-            ).bind(day).first<{ calls: number; exhausted: number }>();
+            ).bind(id).first<{ calls: number; exhausted: number }>();
             return jsonResponse({ day, calls: row?.calls ?? 0, exhausted: (row?.exhausted ?? 0) === 1 });
           }
           if (request.method === 'POST') {
-            const body = (await request.json()) as { day?: string; add_calls?: number; exhausted?: boolean };
-            if (!body?.day || !/^\d{4}-\d{2}-\d{2}$/.test(body.day)) {
-              return jsonResponse({ error: 'day=YYYY-MM-DD required' }, 400);
+            const body = (await request.json()) as {
+              day?: string; key_id?: string; add_calls?: number; exhausted?: boolean;
+            };
+            const id = rowId(body?.day ?? '', body?.key_id);
+            if (!id) {
+              return jsonResponse({ error: 'day=YYYY-MM-DD (and optional hex key_id) required' }, 400);
             }
             const add = Math.min(Math.max(0, Math.floor(Number(body.add_calls) || 0)), 100);
             await env.DB.prepare(
@@ -256,10 +268,10 @@ export default {
                ON CONFLICT(day) DO UPDATE SET
                  calls = calls + excluded.calls,
                  exhausted = MAX(exhausted, excluded.exhausted)`
-            ).bind(body.day, add, body.exhausted ? 1 : 0).run();
+            ).bind(id, add, body.exhausted ? 1 : 0).run();
             const row = await env.DB.prepare(
               'SELECT calls, exhausted FROM gemini_usage WHERE day = ?'
-            ).bind(body.day).first<{ calls: number; exhausted: number }>();
+            ).bind(id).first<{ calls: number; exhausted: number }>();
             return jsonResponse({ day: body.day, calls: row?.calls ?? 0, exhausted: (row?.exhausted ?? 0) === 1 });
           }
         } catch (e) {
