@@ -20,9 +20,12 @@ def run_pipeline() -> int:
             continue
 
         print(f"[Pipeline] Scanning RSS feeds for {src_info['name']}...")
+        source_count = 0
         for cat_id, feed_url in src_info["feeds"].items():
             try:
                 items = fetch_feed_items(feed_url, max_items=10)
+                print(f"  - [{src_info['name']}] {cat_id:<12}: {len(items)} items")
+                source_count += len(items)
                 for item in items:
                     url = item["url"]
                     if url not in seen_urls_in_run:
@@ -33,11 +36,19 @@ def run_pipeline() -> int:
             except Exception as e:
                 print(f"[Pipeline ERROR] Feed {feed_url} error: {e}")
 
+        if source_count == 0:
+            print(f"[Pipeline ERROR] Source {src_info['name']} returned ZERO articles across all feeds!")
+
     print(f"[Pipeline] Found {len(raw_feed_items)} total candidates across all feeds.")
 
     # Step 2: Query D1 via Worker to filter out articles that already exist
     candidate_urls = [item["url"] for item in raw_feed_items]
-    existing_urls = check_existing_urls(candidate_urls)
+    try:
+        existing_urls = check_existing_urls(candidate_urls)
+    except Exception as e:
+        print(f"[Pipeline FATAL] check_existing_urls failed: {e}")
+        return 1
+
     new_items = [item for item in raw_feed_items if item["url"] not in existing_urls]
     print(f"[Pipeline] {len(existing_urls)} articles already exist in D1. Processing {len(new_items)} new articles.")
 
@@ -52,7 +63,7 @@ def run_pipeline() -> int:
     for idx, item in enumerate(new_items, 1):
         url = item["url"]
         body = fetch_article_content(url)
-        time.sleep(0.5)  # Polite delay between requests to same publisher
+        time.sleep(0.5)  # Polite delay between requests
 
         if not body or len(body) < 150:
             # Register ignored article in D1 with empty takeaways so check-urls skips it next time

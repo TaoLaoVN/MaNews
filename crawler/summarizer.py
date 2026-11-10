@@ -18,11 +18,34 @@ RE_ABBREVIATIONS = re.compile(
     r'\b(TP|ThS|TS|GS|PGS|BS|HĐND|UBND|VND|USD|NXB|TT|BT|TAND|VKSND|BQP|BCA|BTC|tr)\.',
     re.IGNORECASE
 )
-RE_INITIALS = re.compile(r'\b(\p{Lu})\.')  # e.g., L.V.H. or Nguyễn Văn A.
+
+# Multi-letter person initials (e.g., L.V.H., N.V.A., T.T.)
+RE_MULTI_INITIALS = re.compile(r'\b(\p{Lu})\.(?:\s*\p{Lu}\.)+')
+# Single initial in the middle of a sentence (e.g. "ông A. cho biết")
+RE_SINGLE_INITIAL_MID = re.compile(r'\b(ông|bà|anh|chị|cháu|bé|người bệnh)\s+(\p{Lu})\.(\s+\p{Ll})', re.IGNORECASE)
+
 RE_DECIMAL_NUMBER = re.compile(r'\b\d+([.,]\d+)+\b')
 
-# Location stamp at beginning of VnExpress sapo: e.g., "Quảng NgãiTàu..." -> "Quảng Ngãi - Tàu..."
-RE_LOCATION_STAMP = re.compile(r'^(\p{Lu}[\p{L}\s]{0,25}?\p{Ll})(\p{Lu}\p{Ll})')
+# Whitelist of known locations for fixing glued VnExpress location stamps
+KNOWN_LOCATIONS = {
+    "Hà Nội", "TP HCM", "Hải Phòng", "Đà Nẵng", "Cần Thơ", "Quảng Ngãi", "Tây Ninh",
+    "Bình Định", "Khánh Hòa", "Quảng Ninh", "Lâm Đồng", "Đồng Nai", "Bình Dương",
+    "Nghệ An", "Thanh Hóa", "Bắc Ninh", "Bắc Giang", "Hải Dương", "Hưng Yên",
+    "Thái Bình", "Nam Định", "Ninh Bình", "Hà Nam", "Vĩnh Phúc", "Phú Thọ",
+    "Thái Nguyên", "Lạng Sơn", "Cao Bằng", "Bắc Kạn", "Tuyên Quang", "Hà Giang",
+    "Lào Cai", "Yên Bái", "Điện Biên", "Lai Châu", "Sơn La", "Hòa Bình",
+    "Hà Tĩnh", "Quảng Bình", "Quảng Trị", "Thừa Thiên Huế", "Huế", "Quảng Nam",
+    "Bình Thuận", "Ninh Thuận", "Phú Yên", "Kon Tum", "Gia Lai", "Đắk Lắk",
+    "Đắk Nông", "Bình Phước", "Bà Rịa - Vũng Tàu", "Long An", "Tiền Giang",
+    "Bến Tre", "Trà Vinh", "Vĩnh Long", "Đồng Tháp", "An Giang", "Kiên Giang",
+    "Hậu Giang", "Sóc Trăng", "Bạc Liêu", "Cà Mau",
+    "Thượng Hải", "Bắc Kinh", "Washington", "New York", "Tokyo", "Seoul",
+    "London", "Paris", "Berlin", "Moscow", "Moskva", "Bangkok", "Singapore",
+    "Mỹ", "Trung Quốc", "Nga", "Anh", "Pháp", "Đức", "Nhật Bản", "Hàn Quốc",
+    "Ukraine", "Israel", "Iran", "Gaza"
+}
+LOCATIONS_PATTERN = "|".join(re.escape(loc) for loc in sorted(KNOWN_LOCATIONS, key=len, reverse=True))
+RE_LOCATION_GLUE = re.compile(rf'^({LOCATIONS_PATTERN})([A-ZĐÀ-Ỹ])')
 
 # Terminal punctuation: sentence MUST end in ., ?, !, or … (optionally followed by quote or bracket)
 RE_VALID_END = re.compile(r'[.?!…]["”\')]*$')
@@ -57,60 +80,69 @@ RE_PHOTO_CAPTION = re.compile(
 
 
 def clean_sentence(text: str) -> str:
-    """Strips photo credits, cleans glued location stamps, and normalizes spacing."""
+    """Strips photo credits, cleans glued whitelisted location stamps, and normalizes spacing."""
     text = RE_PHOTO_CAPTION.sub('', text).strip()
-    text = RE_LOCATION_STAMP.sub(r'\1 - \2', text, count=1)
+    text = RE_LOCATION_GLUE.sub(r'\1 - \2', text)
     return re.sub(r'\s+', ' ', text).strip()
 
 
 def split_sentences_vi(text: str, title: Optional[str] = None) -> List[str]:
     """
     Splits Vietnamese text into clean sentences.
-    Ensures:
-    - Initials (L.V.H.) and decimals are preserved.
-    - Quotes are balanced (does not split sentences midway through an open quote).
-    - Sentences must end with a valid terminal mark (drops subheadings, captions, colon clauses).
-    - Title sentences and boilerplate are dropped.
+    - Operates paragraph by paragraph to prevent cross-paragraph quote bleeding.
+    - Preserves multi-initials (L.V.H.) and decimals.
+    - Preserves single initials in mid-sentence while splitting correctly at sentence end.
+    - Requires valid terminal punctuation (.?!…).
+    - Drops article title and boilerplate.
     """
     if not text:
         return []
 
-    # 1. Mask abbreviations, initials (L.V.H.), and decimals
+    # 1. Mask decimals and abbreviations
     text_masked = RE_DECIMAL_NUMBER.sub(lambda m: m.group(0).replace('.', '<DOT>'), text)
     text_masked = RE_ABBREVIATIONS.sub(lambda m: m.group(0).replace('.', '<DOT>'), text_masked)
-    text_masked = RE_INITIALS.sub(r'\1<DOT>', text_masked)
+    text_masked = RE_MULTI_INITIALS.sub(lambda m: m.group(0).replace('.', '<DOT>'), text_masked)
+    text_masked = RE_SINGLE_INITIAL_MID.sub(lambda m: f"{m.group(1)} {m.group(2)}<DOT>{m.group(3)}", text_masked)
 
-    # 2. Raw split on sentence terminators
-    raw_pieces = re.split(r'(?<=[.?!…])\s+|\n+', text_masked)
+    # 2. Process paragraph by paragraph to isolate quote scope
+    paragraphs = [p.strip() for p in text_masked.splitlines() if p.strip()]
+    cleaned_pieces: List[str] = []
 
-    # 3. Balance quotes: merge parts until quotation marks are balanced
-    quote_balanced_pieces: List[str] = []
-    buffer = ""
-    for piece in raw_pieces:
-        p_clean = piece.strip()
-        if not p_clean:
-            continue
+    for para in paragraphs:
+        raw_pieces = re.split(r'(?<=[.?!…])\s+', para)
+        buffer = ""
+        for piece in raw_pieces:
+            p_clean = piece.strip()
+            if not p_clean:
+                continue
+            if buffer:
+                # Limit merge to 220 characters max to prevent runaway sentences
+                if len(buffer) + len(p_clean) > 220:
+                    cleaned_pieces.append(buffer)
+                    buffer = p_clean
+                else:
+                    buffer += " " + p_clean
+            else:
+                buffer = p_clean
+
+            quotes_count = buffer.count('"') + buffer.count('“') + buffer.count('”')
+            if quotes_count % 2 == 0:
+                cleaned_pieces.append(buffer)
+                buffer = ""
+
+        # Flush buffer at paragraph end; never bleed quotes into subsequent paragraphs
         if buffer:
-            buffer += " " + p_clean
-        else:
-            buffer = p_clean
-
-        quotes_count = buffer.count('"') + buffer.count('“') + buffer.count('”')
-        if quotes_count % 2 == 0:
-            quote_balanced_pieces.append(buffer)
-            buffer = ""
-    if buffer:
-        quote_balanced_pieces.append(buffer)
+            cleaned_pieces.append(buffer)
 
     cleaned: List[str] = []
     seen = set()
     norm_title = re.sub(r'[^\w\s]', '', title.lower()).strip() if title else ""
 
-    for s in quote_balanced_pieces:
+    for s in cleaned_pieces:
         s_unmasked = s.replace('<DOT>', '.').strip()
         s_cleaned = clean_sentence(s_unmasked)
 
-        # Must have valid terminal punctuation (filters subheadings, captions without dots, colon clauses)
+        # Must have valid terminal punctuation
         if not RE_VALID_END.search(s_cleaned):
             continue
 
@@ -159,8 +191,7 @@ def extract_takeaways_and_highlights(
 ) -> Tuple[List[str], List[Dict[str, Optional[str]]]]:
     """
     Extracts takeaways and non-overlapping highlights.
-    Strictly adheres to:
-    - Ceiling: floor(total_n * 0.25), NEVER exceeds 25%.
+    - Ceiling: math.floor(total_n * 0.25), strictly <= 25%.
     - Lead takeaway: 1st valid sentence without context transition ("Tuy nhiên", "Trước đó"...).
     - Highlights: NEXT top sentences (strictly disjoint from takeaways).
     """
@@ -240,7 +271,6 @@ def extract_takeaways_and_highlights(
         })
 
     # 3. Select Lead Takeaway:
-    # First sentence among top 3 that does NOT have context issues ("Tuy nhiên", "Trước đó"...)
     lead_idx = 0
     for idx in range(min(3, total_n)):
         if not sentence_meta[idx]["has_context_issue"]:
@@ -272,7 +302,6 @@ def extract_takeaways_and_highlights(
         ]
         highlight_candidates.sort(key=lambda x: x["score"], reverse=True)
         selected_items = highlight_candidates[:allowed_highlights_count]
-        # Sort in natural reading order
         selected_items.sort(key=lambda x: x["index"])
 
         highlights = [
