@@ -79,7 +79,7 @@ def fetch_feed_items(feed_url: str, max_items: int = 15) -> List[Dict]:
     try:
         resp = requests.get(feed_url, headers=headers, timeout=REQUEST_TIMEOUT)
         if resp.status_code != 200:
-            print(f"[Feed WARN] HTTP {resp.status_code} for {feed_url} | URL: {resp.url} | Body preview: {resp.text[:150]!r}")
+            print(f"[Feed WARN] HTTP {resp.status_code} for {feed_url}")
             return []
         feed = feedparser.parse(resp.content)
     except Exception as e:
