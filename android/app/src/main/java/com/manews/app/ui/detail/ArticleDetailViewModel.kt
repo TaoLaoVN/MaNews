@@ -21,6 +21,8 @@ import kotlinx.coroutines.launch
 data class DetailUiState(
     val articleWithHighlights: ArticleWithHighlights? = null,
     val isLoading: Boolean = true,
+    /** True while the full article is fetched in the background behind an already visible cached copy. */
+    val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
     /** On-device EN -> VI translations (English text -> Vietnamese), used until Gemini's version exists. */
     val machineTranslations: Map<String, String> = emptyMap(),
@@ -53,7 +55,7 @@ class ArticleDetailViewModel(
             // Show the feed's cached copy right away; the network fetch below only fills in/refreshes the rest
             if (_uiState.value.articleWithHighlights == null) {
                 repository.getCachedArticle(articleId)?.let { cached ->
-                    _uiState.update { it.copy(articleWithHighlights = cached, isLoading = false) }
+                    _uiState.update { it.copy(articleWithHighlights = cached, isLoading = false, isRefreshing = true) }
                     requestMachineTranslation()
                 }
             }
@@ -62,6 +64,7 @@ class ArticleDetailViewModel(
                 _uiState.update {
                     it.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         articleWithHighlights = data
                     )
                 }
@@ -70,6 +73,7 @@ class ArticleDetailViewModel(
                 _uiState.update {
                     it.copy(
                         isLoading = false,
+                        isRefreshing = false,
                         errorMessage = error.localizedMessage ?: "Không thể tải chi tiết bài viết"
                     )
                 }

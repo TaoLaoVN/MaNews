@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.manews.app.data.local.ArticleLangMode
 import com.manews.app.data.local.HighlightEntity
+import com.manews.app.ui.common.ArticleSkeleton
 import com.manews.app.ui.common.ChromeCustomTabHelper
 import com.manews.app.ui.common.LangModeChip
 import com.manews.app.ui.common.categoryLabel
@@ -66,6 +67,7 @@ fun ArticleDetailScreen(
 
     Scaffold(
         topBar = {
+            Column {
             TopAppBar(
                 title = { Text("Bài viết", style = MaterialTheme.typography.titleMedium) },
                 navigationIcon = {
@@ -114,6 +116,14 @@ fun ArticleDetailScreen(
                     containerColor = MaterialTheme.colorScheme.surface
                 )
             )
+            // Thin bar while highlights/translation are fetched behind the already visible cached article
+            if (uiState.isRefreshing) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            }
         },
         bottomBar = {
             if (article != null) {
@@ -146,14 +156,7 @@ fun ArticleDetailScreen(
         }
     ) { paddingValues ->
         if (uiState.isLoading && article == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            }
+            ArticleSkeleton(modifier = Modifier.padding(paddingValues))
         } else if (article == null) {
             Box(
                 modifier = Modifier
@@ -161,11 +164,15 @@ fun ArticleDetailScreen(
                     .padding(paddingValues),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = uiState.errorMessage ?: "Không tìm thấy nội dung bài viết.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = uiState.errorMessage ?: "Không tìm thấy nội dung bài viết.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(onClick = { viewModel.loadArticleDetail() }) { Text("Thử lại") }
+                }
             }
         } else {
             val isEnglish = article.isForeign()

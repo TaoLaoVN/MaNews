@@ -70,6 +70,7 @@ import com.manews.app.ui.common.isForeign
 import com.manews.app.ui.common.langDisplayName
 import com.manews.app.ui.common.langModeOriginalLabel
 import com.manews.app.ui.common.shown
+import com.manews.app.ui.common.FeedSkeleton
 import com.manews.app.ui.common.takeawayPairs
 import com.manews.app.ui.common.titlePair
 import com.manews.app.ui.theme.TextSecondary
@@ -324,12 +325,7 @@ fun FeedScreen(
                 }
 
                 if (uiState.isRefreshing && rawArticles.isEmpty()) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    }
+                    FeedSkeleton()
                 } else if (pageVisibleArticles.isEmpty()) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -405,6 +401,7 @@ fun FeedScreen(
                         ) { article ->
                             val isSaved = article.id in bookmarkIds
                             val dismissState = rememberSwipeToDismissBoxState(
+                                positionalThreshold = { totalDistance -> totalDistance * 0.5f },
                                 confirmValueChange = { dismissValue ->
                                     when (dismissValue) {
                                         SwipeToDismissBoxValue.StartToEnd -> {

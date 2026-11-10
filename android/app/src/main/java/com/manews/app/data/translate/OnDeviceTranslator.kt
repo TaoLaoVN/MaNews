@@ -58,7 +58,7 @@ class OnDeviceTranslator {
         if (text.isBlank()) return null
         if (!ensureModel(lang)) return null
         return try {
-            translatorFor(lang).translate(text).await().takeIf { it.isNotBlank() }
+            TranslationQuality.cleanOrNull(translatorFor(lang).translate(text).await())
         } catch (e: CancellationException) {
             throw e // keep coroutine cancellation working (a newer translation job replaces this one)
         } catch (_: Exception) {

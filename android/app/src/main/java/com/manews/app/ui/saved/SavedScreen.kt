@@ -113,6 +113,7 @@ fun SavedScreen(
             ) {
                 items(articles, key = { it.id }) { article ->
                     val dismissState = rememberSwipeToDismissBoxState(
+                        positionalThreshold = { totalDistance -> totalDistance * 0.5f },
                         confirmValueChange = { dismissValue ->
                             if (dismissValue == SwipeToDismissBoxValue.EndToStart) {
                                 val articleId = article.id

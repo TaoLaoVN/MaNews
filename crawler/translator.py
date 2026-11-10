@@ -21,6 +21,7 @@ import hashlib
 import json
 import re
 import time
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Dict, List, Optional
 
@@ -187,15 +188,39 @@ def _nonempty_str_list(value, expected_len: int) -> bool:
             and all(isinstance(v, str) and v.strip() for v in value))
 
 
+_TONE_MARKS = {chr(c) for c in (0x300, 0x301, 0x303, 0x309, 0x323)}  # a Vietnamese syllable has at most one
+
+
+def text_is_clean(text: str) -> bool:
+    """Rejects model glitches seen in Vietnamese output: a stray Cyrillic/Greek letter inside a word
+    ("máyδ"), or syllables glued together ("ngườiổn" style words with several tone marks)."""
+    for word in re.split(r"[^\w]+", unicodedata.normalize("NFC", text)):
+        if not word:
+            continue
+        scripts = set()
+        for ch in word:
+            if not ch.isalpha():
+                continue
+            name = unicodedata.name(ch, "")
+            scripts.add("cyr" if name.startswith("CYRILLIC") else "greek" if name.startswith("GREEK") else "other")
+        if "greek" in scripts or (len(scripts) > 1 and "cyr" in scripts):
+            return False
+        if sum(1 for c in unicodedata.normalize("NFD", word) if c in _TONE_MARKS) > 1:
+            return False
+    return True
+
+
 def validate_translation(src: Dict, tr: Dict) -> bool:
-    """A translation is only used when it lines up 1:1 with the source article."""
+    """A translation is only used when it lines up 1:1 with the source article and has no glitched text."""
     if not isinstance(tr, dict) or tr.get("id") != src["id"]:
         return False
     title = tr.get("title")
     if not isinstance(title, str) or not title.strip():
         return False
-    return (_nonempty_str_list(tr.get("takeaways"), len(src["takeaways"]))
-            and _nonempty_str_list(tr.get("highlights"), len(src["highlights"])))
+    if not (_nonempty_str_list(tr.get("takeaways"), len(src["takeaways"]))
+            and _nonempty_str_list(tr.get("highlights"), len(src["highlights"]))):
+        return False
+    return all(text_is_clean(t) for t in [title, *tr["takeaways"], *tr["highlights"]])
 
 
 def _call_gemini(articles: List[Dict], guard: QuotaGuard) -> Optional[List[Dict]]:

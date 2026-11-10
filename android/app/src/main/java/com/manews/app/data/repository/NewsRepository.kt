@@ -10,6 +10,7 @@ import com.manews.app.data.local.HighlightEntity
 import com.manews.app.data.local.TranslationDao
 import com.manews.app.data.local.TranslationEntity
 import com.manews.app.data.translate.OnDeviceTranslator
+import com.manews.app.data.translate.TranslationQuality
 import kotlinx.coroutines.flow.Flow
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
@@ -160,7 +161,11 @@ class NewsRepository(
         val missing = mutableListOf<String>()
         for (text in distinct) {
             val hit = cached[sha256(text)]
-            if (hit != null) onEach(text, hit) else missing.add(text)
+            when {
+                hit == null -> missing.add(text)
+                // Earlier versions cached garbled output; ignore it so the original text is shown instead
+                TranslationQuality.isPlausible(hit) -> onEach(text, hit)
+            }
         }
 
         if (missing.isEmpty()) return true

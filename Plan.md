@@ -213,13 +213,13 @@ Một repo private duy nhất:
 * [x] Workflow GitHub Actions theo lịch; đo số phút mỗi lượt.
 
 ### Giai đoạn 2: App Android cơ bản (Tuần 3–4)
-* [ ] Home Feed theo chuyên mục.
-* [ ] Màn hình bài viết: takeaways, câu highlight tô màu theo loại, nút "Đọc bài gốc".
-* [ ] Cache Room.
+* [x] Home Feed theo chuyên mục.
+* [x] Màn hình bài viết: takeaways, câu highlight tô màu theo loại, nút "Đọc bài gốc".
+* [x] Cache Room.
 
 ### Giai đoạn 3: Tin quốc tế và mở rộng nguồn (Tuần 5–6)
-* [ ] Pipeline Gemini Flash cho TechCrunch, có bước kiểm tra câu gốc.
-* [ ] Song ngữ: chạm để xem câu tiếng Anh.
+* [x] Pipeline Gemini Flash cho TechCrunch, có bước kiểm tra câu gốc.
+* [x] Song ngữ: chạm để xem câu tiếng Anh.
 * [ ] Thêm dần các nguồn mở rộng ở mục 4.
 * [ ] Tự xóa bài cũ hơn 60 ngày.
 
