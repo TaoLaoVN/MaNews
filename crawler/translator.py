@@ -494,30 +494,41 @@ def _translation_worker(name: str, guard: QuotaGuard, call: Callable, tasks: "_B
                         key: str, tally: Dict[str, int], lock: threading.Lock) -> None:
     """Takes batches from the shared queue until it is empty or this provider has no quota left. A batch the
     provider cannot serve because its quota ran out goes back on the queue for the other provider."""
-    batch = None
+    taken: List[List[Dict]] = []
     try:
         while True:
-            batch = tasks.take()
-            if batch is None:
+            first = tasks.take()
+            if first is None:
                 return
+            taken = [first]
+            # A provider that can work on several batches at once (MuseWeb: one per tab) gets that many per call.
+            for _ in range(max(1, getattr(guard, "batches_per_call", 1)) - 1):
+                more = tasks.take_nowait()
+                if more is None:
+                    break
+                taken.append(more)
+            batch = [a for b in taken for a in b]
             results = call(batch, guard)
             if results is None:
                 if guard.stopped:
-                    tasks.requeue(batch)
-                    batch = None
+                    for b in reversed(taken):
+                        tasks.requeue(b)
+                    taken = []
                     return
-                tasks.finish()
-                batch = None
+                for _ in taken:
+                    tasks.finish()
+                taken = []
                 continue
             n = _process_batch(batch, results, api_url, key, name)
             with lock:
                 tally[name] += n
-            tasks.finish()
-            batch = None
+            for _ in taken:
+                tasks.finish()
+            taken = []
     except Exception as e:  # a crashing worker must not take the whole phase (and its sibling) down
         print(f"[Translate ERROR] {name} worker crashed: {type(e).__name__}")
-        if batch is not None:
-            tasks.requeue(batch)
+        for b in reversed(taken):
+            tasks.requeue(b)
     finally:
         close = getattr(guard, "close", None)  # MuseWeb keeps one browser per run; close it from this thread
         if close:
@@ -542,6 +553,14 @@ class _BatchQueue:
                 if self._inflight == 0:
                     return None
                 self._cond.wait(timeout=1.0)
+
+    def take_nowait(self) -> Optional[List[Dict]]:
+        """Another batch if one is waiting right now, else None (never blocks)."""
+        with self._cond:
+            if self._items:
+                self._inflight += 1
+                return self._items.pop(0)
+            return None
 
     def finish(self) -> None:
         with self._cond:
