@@ -10,7 +10,7 @@ VI_STOPWORDS = {
     "này", "đó", "thì", "mà", "như", "để", "do", "bởi", "bị", "hay", "hoặc",
     "nhưng", "cũng", "thế", "vì", "nếu", "nên", "vào", "cùng", "qua", "lên",
     "người", "việc", "ngày", "năm", "tháng", "rất", "nhiều", "quá", "ít", "hơn",
-    "hết", "cả", "chỉ", "mới", "vừa", "tại", "nơi", "đây", "kia", "đó"
+    "hết", "cả", "chỉ", "mới", "vừa", "tại", "nơi", "đây", "kia"
 }
 
 # Regex patterns
@@ -20,9 +20,10 @@ RE_ABBREVIATIONS = re.compile(
 )
 RE_DECIMAL_NUMBER = re.compile(r'\b\d+([.,]\d+)+\b')
 
+# Precise metric regex: Requires word boundaries for short units like 'm', 'km', 'ha', 'kg'
+# Excludes standalone 4-digit years like 2026
 RE_METRIC = re.compile(
-    r'(\d+([.,]\d+)?\s*(%|phần trăm|đồng|USD|EUR|tỷ|triệu|nghìn|vạn|km|m|ha|m2|kg|tấn|tuổi|năm|tháng|ngày|giờ|phút))'
-    r'|(\b\d{4}\b)',
+    r'\b\d+([.,]\d+)?\s*(%|phần trăm|đồng|USD|EUR|tỷ|triệu|nghìn|vạn|km\b|m\b|ha\b|m2\b|kg\b|tấn\b|lít\b|kwh\b)',
     re.IGNORECASE
 )
 
@@ -42,84 +43,100 @@ RE_BOILERPLATE = re.compile(
     re.IGNORECASE
 )
 
+RE_PHOTO_CAPTION = re.compile(
+    r'(\s*[-–—]\s*(Ảnh|Nguồn|Đồ họa|Video):\s*[\w\s.,]+$)|'
+    r'(^(Ảnh|Nguồn|Đồ họa|Video):\s*[\w\s.,]+$)',
+    re.IGNORECASE
+)
 
-def split_sentences_vi(text: str) -> List[str]:
+
+def clean_sentence(text: str) -> str:
+    """Removes trailing photo credits or boilerplate from sentence."""
+    text = RE_PHOTO_CAPTION.sub('', text).strip()
+    return re.sub(r'\s+', ' ', text)
+
+
+def split_sentences_vi(text: str, title: Optional[str] = None) -> List[str]:
     """
-    Splits Vietnamese text into clean, standalone sentences using regex,
-    preserving numbers, abbreviations, and sentence terminators.
+    Splits Vietnamese text into clean sentences, strips photo captions,
+    and removes duplicate or title sentences.
     """
     if not text:
         return []
 
-    # Temporary mask abbreviations and decimals to prevent splitting on dots
+    # Mask abbreviations and decimals
     text_masked = RE_DECIMAL_NUMBER.sub(lambda m: m.group(0).replace('.', '<DOT>'), text)
     text_masked = RE_ABBREVIATIONS.sub(lambda m: m.group(0).replace('.', '<DOT>'), text_masked)
 
-    # Split by sentence enders: . ? ! … \n
     raw_sentences = re.split(r'(?<=[.?!…])\s+|\n+', text_masked)
 
     cleaned: List[str] = []
     seen = set()
+
+    norm_title = re.sub(r'[^\w\s]', '', title.lower()).strip() if title else ""
+
     for s in raw_sentences:
         s_unmasked = s.replace('<DOT>', '.').strip()
-        # Clean extra whitespace
-        s_unmasked = re.sub(r'\s+', ' ', s_unmasked)
-        # Drop trivial noise sentences, duplicates, and boilerplate footer ads
-        normalized = s_unmasked.lower()
-        if len(s_unmasked) >= 20 and normalized not in seen and not RE_BOILERPLATE.search(s_unmasked):
-            seen.add(normalized)
-            cleaned.append(s_unmasked)
+        s_unmasked = clean_sentence(s_unmasked)
+
+        if len(s_unmasked) < 25:
+            continue
+
+        norm_s = re.sub(r'[^\w\s]', '', s_unmasked.lower()).strip()
+        if not norm_s or norm_s in seen:
+            continue
+
+        # Drop sentence if it is the article title (trafilatura returns title on first line)
+        if norm_title and (norm_s == norm_title or norm_s.startswith(norm_title) or norm_title.startswith(norm_s)):
+            continue
+
+        if RE_BOILERPLATE.search(s_unmasked):
+            continue
+
+        seen.add(norm_s)
+        cleaned.append(s_unmasked)
 
     return cleaned
 
 
 def tokenize_syllables(sentence: str) -> List[str]:
-    """
-    Tokenizes sentence into lowercase syllables/words, removing punctuation and stopwords.
-    """
+    """Tokenizes sentence into lowercase syllables, excluding stopwords and standalone digits."""
     words = re.findall(r'\b[a-zA-ZÀ-ỹ0-9_]+\b', sentence.lower())
     return [w for w in words if w not in VI_STOPWORDS and not w.isdigit()]
 
 
 def sentence_similarity(words1: List[str], words2: List[str]) -> float:
-    """
-    Calculates normalized word-overlap similarity between two sentences.
-    """
+    """Calculates normalized word-overlap similarity."""
     if not words1 or not words2:
         return 0.0
     common = set(words1) & set(words2)
     if not common:
         return 0.0
-    # Log-smoothed overlap length
     return len(common) / (math.log(len(words1) + 1) + math.log(len(words2) + 1))
 
 
 def extract_takeaways_and_highlights(
     text: str,
+    title: Optional[str] = None,
     max_takeaways: int = 3,
     max_total_sentences: int = 8,
     max_ratio: float = 0.25
 ) -> Tuple[List[str], List[Dict[str, Optional[str]]]]:
     """
-    Applies TextRank + heuristics to extract takeaways and typed highlights.
-    Returns: (takeaways, highlights)
+    Extracts takeaways and non-overlapping highlights conforming strictly to:
+    - Takeaways: up to 3 sentences (1st is sapo/lead).
+    - Highlights: NEXT top sentences (no overlap with takeaways), sorted by original appearance.
+    - Total sentences shown (takeaways + highlights) <= 8 and <= 25% of total article sentences.
     """
-    sentences = split_sentences_vi(text)
+    sentences = split_sentences_vi(text, title=title)
     total_n = len(sentences)
-    if total_n == 0:
+
+    # Strictly enforce 25% ceiling
+    allowed_total = min(max_total_sentences, int(math.ceil(total_n * max_ratio)))
+
+    # If article is too short (< 6 sentences), cap total sentences strictly to 25%
+    if allowed_total < 1 or total_n < 4:
         return [], []
-
-    # Cap total returned sentences: max 8 and max 25% of article (min 3)
-    allowed_total = max(3, min(max_total_sentences, int(math.ceil(total_n * max_ratio))))
-
-    if total_n <= 3:
-        # Very short article: return all as takeaways
-        takeaways = sentences[:total_n]
-        highlights = [
-            {"text": s, "text_original": None, "type": "lead" if i == 0 else "general"}
-            for i, s in enumerate(sentences)
-        ]
-        return takeaways, highlights
 
     # 1. Build TextRank graph
     tokenized = [tokenize_syllables(s) for s in sentences]
@@ -138,7 +155,6 @@ def extract_takeaways_and_highlights(
     except Exception:
         pagerank_scores = {i: 1.0 / total_n for i in range(total_n)}
 
-    # Normalize pagerank scores to 0.0 - 1.0
     max_pr = max(pagerank_scores.values()) if pagerank_scores else 1.0
     norm_scores = {i: pagerank_scores[i] / (max_pr or 1.0) for i in range(total_n)}
 
@@ -148,7 +164,7 @@ def extract_takeaways_and_highlights(
         score = norm_scores.get(i, 0.0)
         stype = "general"
 
-        # Check lead
+        # Check lead (First 2 actual body sentences, since title was stripped)
         is_lead = i < 2
         if is_lead:
             stype = "lead"
@@ -166,14 +182,14 @@ def extract_takeaways_and_highlights(
             stype = "quote"
             score += 0.25
 
-        # Length penalty
+        # Length penalties
         s_len = len(s)
         if s_len < 40:
             score -= 0.30
         elif s_len > 220:
             score -= 0.25
 
-        # Takeaway context penalty (e.g. "Theo đó...")
+        # Context penalty for takeaways
         has_context_issue = bool(RE_LACK_OF_CONTEXT.search(s))
         takeaway_score = score - (0.50 if has_context_issue else 0.0)
 
@@ -186,39 +202,43 @@ def extract_takeaways_and_highlights(
             "is_lead": is_lead
         })
 
-    # 3. Select Takeaways (Plan: 1st is always sapo/lead, next 2 are top takeaway_score)
-    takeaway_indices = [0]  # First sentence (sapo)
+    # 3. Select Takeaways
+    # Number of takeaways cannot exceed allowed_total
+    num_takeaways = min(max_takeaways, allowed_total)
+    takeaway_indices = [0]  # First body sentence is the true sapo
+
     remaining_candidates = [
         item for item in sentence_meta if item["index"] != 0 and len(item["text"]) >= 40
     ]
     remaining_candidates.sort(key=lambda x: x["takeaway_score"], reverse=True)
 
     for item in remaining_candidates:
-        if len(takeaway_indices) >= max_takeaways:
+        if len(takeaway_indices) >= num_takeaways:
             break
         takeaway_indices.append(item["index"])
 
     takeaways = [sentences[idx] for idx in takeaway_indices]
 
-    # 4. Select Highlights
-    # Pick top scored sentences up to allowed_total
-    all_sorted_by_score = sorted(sentence_meta, key=lambda x: x["score"], reverse=True)
-    selected_highlight_indices = set(takeaway_indices)
+    # 4. Select Highlights (Next top sentences, strictly EXCLUDING takeaways)
+    allowed_highlights_count = allowed_total - len(takeaway_indices)
+    highlights = []
 
-    for item in all_sorted_by_score:
-        if len(selected_highlight_indices) >= allowed_total:
-            break
-        selected_highlight_indices.add(item["index"])
+    if allowed_highlights_count > 0:
+        highlight_candidates = [
+            item for item in sentence_meta if item["index"] not in takeaway_indices
+        ]
+        highlight_candidates.sort(key=lambda x: x["score"], reverse=True)
+        selected_items = highlight_candidates[:allowed_highlights_count]
+        # Sort in natural reading order
+        selected_items.sort(key=lambda x: x["index"])
 
-    # Sort highlights in original reading order
-    ordered_indices = sorted(selected_highlight_indices)
-    highlights = [
-        {
-            "text": sentences[idx],
-            "text_original": None,
-            "type": sentence_meta[idx]["type"]
-        }
-        for idx in ordered_indices
-    ]
+        highlights = [
+            {
+                "text": item["text"],
+                "text_original": None,
+                "type": item["type"]
+            }
+            for item in selected_items
+        ]
 
     return takeaways, highlights

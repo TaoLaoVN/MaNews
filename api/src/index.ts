@@ -1,4 +1,12 @@
-import { Env, IngestRequest, FeedResponse, ArticleDTO, HighlightItem } from './types';
+import {
+  Env,
+  IngestRequest,
+  CheckUrlsRequest,
+  CheckUrlsResponse,
+  FeedResponse,
+  ArticleDTO,
+  HighlightItem,
+} from './types';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -32,8 +40,8 @@ export default {
       // 1. Ingest Endpoint (Internal, protected)
       if (path === '/internal/ingest' && request.method === 'POST') {
         const authKey = request.headers.get('X-Ingest-Key');
-        const expectedKey = env.INGEST_KEY || 'dev-ingest-secret';
-        if (!authKey || authKey !== expectedKey) {
+        // Critical fix: strictly require configured secret, no public fallback
+        if (!env.INGEST_KEY || !authKey || authKey !== env.INGEST_KEY) {
           return jsonResponse({ error: 'Unauthorized: Invalid or missing X-Ingest-Key' }, 401);
         }
 
@@ -44,6 +52,25 @@ export default {
 
         if (body.articles.length > 20) {
           return jsonResponse({ error: 'Batch too large: max 20 articles per request' }, 400);
+        }
+
+        // Validate source_id and category_id
+        const validSourcesRes = await env.DB.prepare('SELECT id FROM sources').all<{ id: string }>();
+        const validSources = new Set((validSourcesRes.results || []).map((s) => s.id));
+
+        const validCatsRes = await env.DB.prepare('SELECT id FROM categories').all<{ id: string }>();
+        const validCats = new Set((validCatsRes.results || []).map((c) => c.id));
+
+        for (const art of body.articles) {
+          if (!art.id || !art.url || !art.title || !art.published_at) {
+            return jsonResponse({ error: 'Missing required article fields' }, 400);
+          }
+          if (!validSources.has(art.source_id)) {
+            return jsonResponse({ error: `Invalid source_id: ${art.source_id}` }, 400);
+          }
+          if (!validCats.has(art.category_id)) {
+            return jsonResponse({ error: `Invalid category_id: ${art.category_id}` }, 400);
+          }
         }
 
         const statements: D1PreparedStatement[] = [];
@@ -72,12 +99,10 @@ export default {
             )
           );
 
-          // Clear old highlights if updating
           statements.push(
             env.DB.prepare('DELETE FROM highlights WHERE article_id = ?').bind(article.id)
           );
 
-          // Insert new highlights
           if (Array.isArray(article.highlights)) {
             article.highlights.forEach((h, idx) => {
               const highlightId = `${article.id}_h${idx}`;
@@ -105,10 +130,46 @@ export default {
         return jsonResponse({ success: true, ingested: body.articles.length });
       }
 
-      // 2. Feed Endpoint (Public, cached for 5 mins = 300s)
+      // 2. Check Existing URLs (Internal, protected)
+      if (path === '/internal/check-urls' && request.method === 'POST') {
+        const authKey = request.headers.get('X-Ingest-Key');
+        if (!env.INGEST_KEY || !authKey || authKey !== env.INGEST_KEY) {
+          return jsonResponse({ error: 'Unauthorized: Invalid or missing X-Ingest-Key' }, 401);
+        }
+
+        const body = (await request.json()) as CheckUrlsRequest;
+        if (!body || !Array.isArray(body.urls) || body.urls.length === 0) {
+          return jsonResponse({ existing_urls: [] });
+        }
+
+        // Query URLs in chunks of 50
+        const existingUrls: string[] = [];
+        const chunkSize = 50;
+        for (let i = 0; i < body.urls.length; i += chunkSize) {
+          const chunk = body.urls.slice(i, i + chunkSize);
+          const placeholders = chunk.map(() => '?').join(',');
+          const res = await env.DB.prepare(
+            `SELECT url FROM articles WHERE url IN (${placeholders})`
+          ).bind(...chunk).all<{ url: string }>();
+
+          (res.results || []).forEach((r) => existingUrls.push(r.url));
+        }
+
+        const responseData: CheckUrlsResponse = { existing_urls: existingUrls };
+        return jsonResponse(responseData);
+      }
+
+      // 3. Feed Endpoint (Public, Edge cached via Cache API for 5 mins)
       if (path === '/feed' && request.method === 'GET') {
+        const cache = caches.default;
+        const cacheKey = new Request(url.toString(), request);
+        const cachedRes = await cache.match(cacheKey);
+        if (cachedRes) {
+          return cachedRes;
+        }
+
         const category = url.searchParams.get('category');
-        const cursor = url.searchParams.get('cursor'); // published_at ISO string
+        const cursor = url.searchParams.get('cursor'); // format: "<published_at>|<id>"
         const lang = url.searchParams.get('lang');
         const limitParam = parseInt(url.searchParams.get('limit') || '20', 10);
         const limit = Math.min(Math.max(1, limitParam), 50);
@@ -125,13 +186,14 @@ export default {
             next_cursor: null,
             active_sources: [],
           };
-          return jsonResponse(emptyResponse, 200, 300);
+          const res = jsonResponse(emptyResponse, 200, 300);
+          ctx.waitUntil(cache.put(cacheKey, res.clone()));
+          return res;
         }
 
-        // Build query
         const placeholders = activeSources.map(() => '?').join(',');
         const queryParams: (string | number)[] = [...activeSources];
-        let whereClauses = [`a.source_id IN (${placeholders})`];
+        const whereClauses = [`a.source_id IN (${placeholders})`];
 
         if (category) {
           whereClauses.push('a.category_id = ?');
@@ -143,12 +205,19 @@ export default {
           queryParams.push(lang);
         }
 
+        // Composite cursor to prevent skipping articles with identical published_at
         if (cursor) {
-          whereClauses.push('a.published_at < ?');
-          queryParams.push(cursor);
+          const [cursorDate, cursorId] = cursor.split('|');
+          if (cursorDate && cursorId) {
+            whereClauses.push('(a.published_at < ? OR (a.published_at = ? AND a.id < ?))');
+            queryParams.push(cursorDate, cursorDate, cursorId);
+          } else {
+            whereClauses.push('a.published_at < ?');
+            queryParams.push(cursor);
+          }
         }
 
-        queryParams.push(limit + 1); // fetch +1 to know if there's a next page
+        queryParams.push(limit + 1);
 
         const sql = `
           SELECT 
@@ -158,7 +227,7 @@ export default {
           FROM articles a
           JOIN sources s ON a.source_id = s.id
           WHERE ${whereClauses.join(' AND ')}
-          ORDER BY a.published_at DESC
+          ORDER BY a.published_at DESC, a.id DESC
           LIMIT ?
         `;
 
@@ -179,7 +248,10 @@ export default {
         const rows = articlesRes.results || [];
         const hasMore = rows.length > limit;
         const pageRows = hasMore ? rows.slice(0, limit) : rows;
-        const nextCursor = hasMore && pageRows.length > 0 ? pageRows[pageRows.length - 1].published_at : null;
+        const nextCursor =
+          hasMore && pageRows.length > 0
+            ? `${pageRows[pageRows.length - 1].published_at}|${pageRows[pageRows.length - 1].id}`
+            : null;
 
         const articleIds = pageRows.map((r) => r.id);
         const highlightsMap: Record<string, HighlightItem[]> = {};
@@ -240,12 +312,21 @@ export default {
           active_sources: activeSources,
         };
 
-        return jsonResponse(feedResponse, 200, 300);
+        const res = jsonResponse(feedResponse, 200, 300);
+        ctx.waitUntil(cache.put(cacheKey, res.clone()));
+        return res;
       }
 
-      // 3. Single Article Endpoint
+      // 4. Single Article Endpoint (Edge cached)
       const articleMatch = path.match(/^\/articles\/([^/]+)$/);
       if (articleMatch && request.method === 'GET') {
+        const cache = caches.default;
+        const cacheKey = new Request(url.toString(), request);
+        const cachedRes = await cache.match(cacheKey);
+        if (cachedRes) {
+          return cachedRes;
+        }
+
         const articleId = articleMatch[1];
         const artRes = await env.DB.prepare(
           `SELECT 
@@ -311,10 +392,12 @@ export default {
           })),
         };
 
-        return jsonResponse(articleDTO, 200, 300);
+        const res = jsonResponse(articleDTO, 200, 300);
+        ctx.waitUntil(cache.put(cacheKey, res.clone()));
+        return res;
       }
 
-      // 4. Sources Endpoint
+      // 5. Sources Endpoint
       if (path === '/sources' && request.method === 'GET') {
         const sourcesRes = await env.DB.prepare(
           'SELECT id, name, url, lang, is_active FROM sources ORDER BY name ASC'
@@ -322,12 +405,12 @@ export default {
         return jsonResponse(sourcesRes.results || [], 200, 300);
       }
 
-      // 5. Categories Endpoint
+      // 6. Categories Endpoint
       if (path === '/categories' && request.method === 'GET') {
         const catRes = await env.DB.prepare(
           'SELECT id, name, order_index FROM categories ORDER BY order_index ASC'
         ).all();
-        return jsonResponse(catRes.results || [], 200, 86400); // 1 day cache
+        return jsonResponse(catRes.results || [], 200, 86400);
       }
 
       // Healthcheck

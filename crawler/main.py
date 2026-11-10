@@ -1,73 +1,101 @@
 import sys
 import time
 from typing import List, Dict
-from config import SOURCES, BATCH_SIZE, WORKER_API_URL, INGEST_KEY
+from config import SOURCES, BATCH_SIZE
 from fetcher import fetch_feed_items, fetch_article_content
 from summarizer import extract_takeaways_and_highlights
-from ingest import push_articles_to_worker
+from ingest import check_existing_urls, push_articles_to_worker
 
 
 def run_pipeline() -> int:
     print(f"[Pipeline] Starting crawler pipeline at {time.strftime('%Y-%m-%d %H:%M:%S')}")
     start_time = time.time()
 
-    articles_to_ingest: List[Dict] = []
-    seen_urls = set()
+    raw_feed_items: List[Dict] = []
+    seen_urls_in_run = set()
 
+    # Step 1: Discover candidate articles from RSS feeds
     for src_id, src_info in SOURCES.items():
-        # In Phase 1, only process VN sources (VnExpress, TuoiTre)
         if src_info.get("lang") != "vi":
             continue
 
-        print(f"[Pipeline] Scanning source: {src_info['name']}...")
+        print(f"[Pipeline] Scanning RSS feeds for {src_info['name']}...")
         for cat_id, feed_url in src_info["feeds"].items():
             try:
                 items = fetch_feed_items(feed_url, max_items=10)
                 for item in items:
                     url = item["url"]
-                    if url in seen_urls:
-                        continue
-                    seen_urls.add(url)
-
-                    # Extract body
-                    body = fetch_article_content(url)
-                    if not body or len(body) < 100:
-                        continue
-
-                    # Summarize
-                    takeaways, highlights = extract_takeaways_and_highlights(body)
-                    if not takeaways:
-                        continue
-
-                    article_dto = {
-                        "id": item["id"],
-                        "url": url,
-                        "source_id": src_id,
-                        "category_id": cat_id,
-                        "title": item["title"],
-                        "title_original": None,
-                        "thumbnail": item["thumbnail"],
-                        "lang": "vi",
-                        "published_at": item["published_at"],
-                        "takeaways": takeaways,
-                        "highlights": highlights
-                    }
-                    articles_to_ingest.append(article_dto)
-
-                    # Early push if batch fills up
-                    if len(articles_to_ingest) >= BATCH_SIZE:
-                        push_articles_to_worker(articles_to_ingest)
-                        articles_to_ingest = []
-
+                    if url not in seen_urls_in_run:
+                        seen_urls_in_run.add(url)
+                        item["source_id"] = src_id
+                        item["category_id"] = cat_id
+                        raw_feed_items.append(item)
             except Exception as e:
-                print(f"[Pipeline ERROR] Feed {feed_url} failed: {e}")
+                print(f"[Pipeline ERROR] Feed {feed_url} error: {e}")
 
-    # Push remaining
+    print(f"[Pipeline] Found {len(raw_feed_items)} total candidates across all feeds.")
+
+    # Step 2: Query D1 via Worker to filter out articles that already exist
+    candidate_urls = [item["url"] for item in raw_feed_items]
+    existing_urls = check_existing_urls(candidate_urls)
+    new_items = [item for item in raw_feed_items if item["url"] not in existing_urls]
+    print(f"[Pipeline] {len(existing_urls)} articles already exist in D1. Processing {len(new_items)} new articles.")
+
+    if not new_items:
+        print("[Pipeline] No new articles to process. Exiting cleanly.")
+        return 0
+
+    # Step 3: Fetch full text and extract summary
+    articles_to_ingest: List[Dict] = []
+    overall_success = True
+
+    for idx, item in enumerate(new_items, 1):
+        url = item["url"]
+        body = fetch_article_content(url)
+        time.sleep(0.5)  # Polite delay between requests to same publisher
+
+        if not body or len(body) < 150:
+            continue
+
+        takeaways, highlights = extract_takeaways_and_highlights(body, title=item["title"])
+        if not takeaways:
+            continue
+
+        article_dto = {
+            "id": item["id"],
+            "url": url,
+            "source_id": item["source_id"],
+            "category_id": item["category_id"],
+            "title": item["title"],
+            "title_original": None,
+            "thumbnail": item["thumbnail"],
+            "lang": "vi",
+            "published_at": item["published_at"],
+            "takeaways": takeaways,
+            "highlights": highlights
+        }
+        articles_to_ingest.append(article_dto)
+
+        # Batch push to Worker
+        if len(articles_to_ingest) >= BATCH_SIZE:
+            ok = push_articles_to_worker(articles_to_ingest)
+            if not ok:
+                overall_success = False
+            articles_to_ingest = []
+
+    # Push remaining articles
     if articles_to_ingest:
-        push_articles_to_worker(articles_to_ingest)
+        ok = push_articles_to_worker(articles_to_ingest)
+        if not ok:
+            overall_success = False
 
     elapsed = time.time() - start_time
-    print(f"[Pipeline] Completed in {elapsed:.2f} seconds.")
+    print(f"[Pipeline] Finished in {elapsed:.2f} seconds.")
+
+    if not overall_success:
+        print("[Pipeline ERROR] Some or all article batches failed to ingest!")
+        return 1
+
     return 0
 
 

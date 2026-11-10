@@ -24,6 +24,14 @@ export interface IngestRequest {
   articles: IngestArticle[];
 }
 
+export interface CheckUrlsRequest {
+  urls: string[];
+}
+
+export interface CheckUrlsResponse {
+  existing_urls: string[];
+}
+
 export interface ArticleDTO {
   id: string;
   url: string;
@@ -47,5 +55,5 @@ export interface FeedResponse {
 
 export interface Env {
   DB: D1Database;
-  INGEST_KEY?: string;
+  INGEST_KEY: string;
 }
