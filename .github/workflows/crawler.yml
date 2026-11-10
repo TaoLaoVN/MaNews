@@ -46,8 +46,23 @@ jobs:
 
       - name: Debug VnExpress Connectivity
         run: |
-          curl -sI -A "MaNewsBot/1.0 (+https://github.com/TaoLaoVN/MaNews)" https://vnexpress.net/rss/thoi-su.rss || true
-          curl -sL -A "MaNewsBot/1.0 (+https://github.com/TaoLaoVN/MaNews)" https://vnexpress.net/rss/thoi-su.rss | head -n 20 || true
+          python -c "
+          import requests
+          tests = [
+              ('default https', 'https://vnexpress.net/rss/thoi-su.rss', {'User-Agent': 'MaNewsBot/1.0 (+https://github.com/TaoLaoVN/MaNews)'}),
+              ('browser ua', 'https://vnexpress.net/rss/thoi-su.rss', {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}),
+              ('accept xml', 'https://vnexpress.net/rss/thoi-su.rss', {'User-Agent': 'Mozilla/5.0', 'Accept': 'application/xml, text/xml, */*'}),
+              ('http version', 'http://vnexpress.net/rss/thoi-su.rss', {'User-Agent': 'Mozilla/5.0'}),
+              ('tin-moi-nhat', 'https://vnexpress.net/rss/tin-moi-nhat.rss', {'User-Agent': 'Mozilla/5.0'}),
+              ('home page', 'https://vnexpress.net/', {'User-Agent': 'Mozilla/5.0'}),
+          ]
+          for name, url, headers in tests:
+              try:
+                  r = requests.get(url, headers=headers, timeout=5, allow_redirects=True)
+                  print(f'{name}: status={r.status_code}, final_url={r.url}, len={len(r.text)}')
+              except Exception as e:
+                  print(f'{name}: ERR {e}')
+          "
 
       - name: Run Crawler
         env:
