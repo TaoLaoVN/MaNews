@@ -30,9 +30,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.manews.app.data.local.ArticleEntity
+import com.manews.app.data.local.ArticleLangMode
 import com.manews.app.data.local.UserPreferences
 import com.manews.app.data.repository.NewsScope
+import com.manews.app.ui.common.LangModeSwitch
+import com.manews.app.ui.common.MachineTranslations
 import com.manews.app.ui.common.RelativeTimeFormatter
+import com.manews.app.ui.common.Shown
+import com.manews.app.ui.common.isEnglish
+import com.manews.app.ui.common.shown
+import com.manews.app.ui.common.takeawayPairs
+import com.manews.app.ui.common.titlePair
 import com.manews.app.ui.theme.RedPrimary
 import com.manews.app.ui.theme.TextSecondary
 
@@ -46,6 +54,7 @@ fun FeedScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val isGridView by preferences.isGridView.collectAsState()
+    val langMode by viewModel.langMode.collectAsState()
 
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
@@ -156,6 +165,22 @@ fun FeedScreen(
                 onScopeSelected = { viewModel.selectScope(it) }
             )
 
+            // International news: fast EN | VI | bilingual switch
+            if (uiState.selectedScope == NewsScope.INTERNATIONAL) {
+                LangModeSwitch(
+                    mode = langMode,
+                    onModeSelected = { viewModel.setLangMode(it) }
+                )
+                if (langMode != ArticleLangMode.EN && uiState.machineTranslationUnavailable) {
+                    Text(
+                        text = "Chưa tải được gói dịch trên máy (cần mạng ở lần đầu). Tạm hiển thị tiếng Anh.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
             // Progress Indicator during initial refresh
             if (uiState.isRefreshing && uiState.articles.isEmpty()) {
                 Box(
@@ -196,6 +221,8 @@ fun FeedScreen(
                     ) { article ->
                         ArticleGridCard(
                             article = article,
+                            mode = langMode,
+                            machine = uiState.machineTranslations,
                             onClick = { onArticleClick(article.id) }
                         )
                     }
@@ -230,6 +257,8 @@ fun FeedScreen(
                     ) { article ->
                         ArticleCard(
                             article = article,
+                            mode = langMode,
+                            machine = uiState.machineTranslations,
                             onClick = { onArticleClick(article.id) }
                         )
                     }
@@ -319,8 +348,13 @@ fun ScopeFilterBar(
 @Composable
 fun ArticleCard(
     article: ArticleEntity,
+    mode: ArticleLangMode,
+    machine: MachineTranslations,
     onClick: () -> Unit
 ) {
+    val title = article.titlePair(machine).let { if (article.isEnglish()) it.shown(mode) else Shown(article.title, null) }
+    val takeaways = article.takeawayPairs(machine)
+        .map { if (article.isEnglish()) it.shown(mode).primary else it.en }
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -369,16 +403,29 @@ fun ArticleCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = article.title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 22.sp
-                    ),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title.primary,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 22.sp
+                        ),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (title.secondary != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = title.secondary,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = TextSecondary,
+                                lineHeight = 19.sp
+                            ),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
 
                 if (!article.thumbnail.isNullOrBlank()) {
                     AsyncImage(
@@ -393,7 +440,7 @@ fun ArticleCard(
             }
 
             // Quick takeaways preview
-            if (article.takeaways.isNotEmpty()) {
+            if (takeaways.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -401,7 +448,7 @@ fun ArticleCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        article.takeaways.take(2).forEach { takeaway ->
+                        takeaways.take(2).forEach { takeaway ->
                             Row(modifier = Modifier.padding(vertical = 2.dp)) {
                                 Text(
                                     text = "• ",
@@ -430,8 +477,13 @@ fun ArticleCard(
 @Composable
 fun ArticleGridCard(
     article: ArticleEntity,
+    mode: ArticleLangMode,
+    machine: MachineTranslations,
     onClick: () -> Unit
 ) {
+    val title = article.titlePair(machine).let { if (article.isEnglish()) it.shown(mode) else Shown(article.title, null) }
+    val firstTakeaway = article.takeawayPairs(machine).firstOrNull()
+        ?.let { if (article.isEnglish()) it.shown(mode).primary else it.en }
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -487,7 +539,7 @@ fun ArticleGridCard(
 
                 // Title
                 Text(
-                    text = article.title,
+                    text = title.primary,
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = FontWeight.Bold,
                         lineHeight = 18.sp
@@ -495,12 +547,24 @@ fun ArticleGridCard(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (title.secondary != null) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = title.secondary,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = TextSecondary,
+                            lineHeight = 16.sp
+                        ),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 // 1 takeaway preview if available
-                if (article.takeaways.isNotEmpty()) {
+                if (firstTakeaway != null) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "• ${article.takeaways.first()}",
+                        text = "• $firstTakeaway",
                         style = MaterialTheme.typography.bodySmall.copy(
                             color = TextSecondary,
                             lineHeight = 15.sp,

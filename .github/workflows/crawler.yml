@@ -23,6 +23,11 @@ on:
 
   workflow_dispatch: # Cho phép kích hoạt thủ công từ GitHub UI
 
+# Never run two crawls at once: overlapping runs could both spend the same Gemini quota.
+concurrency:
+  group: manews-crawler
+  cancel-in-progress: false
+
 jobs:
   crawl:
     runs-on: ubuntu-latest
@@ -48,5 +53,11 @@ jobs:
         env:
           WORKER_API_URL: ${{ secrets.WORKER_API_URL }}
           INGEST_KEY: ${{ secrets.INGEST_KEY }}
+          # Optional: without it English articles stay untranslated and the app translates on-device (ML Kit).
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # Optional tuning (repository Variables). Set RPM/RPD to the limits AI Studio shows for your key.
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GEMINI_RPM: ${{ vars.GEMINI_RPM }}
+          GEMINI_RPD: ${{ vars.GEMINI_RPD }}
         run: |
           python crawler/main.py

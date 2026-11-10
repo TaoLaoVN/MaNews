@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS articles (
     lang TEXT NOT NULL DEFAULT 'vi',
     published_at TEXT NOT NULL,
     takeaways TEXT NOT NULL, -- JSON array: ["..."]
+    takeaways_original TEXT, -- JSON array of English originals when takeaways is a Gemini translation
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -37,6 +38,12 @@ CREATE TABLE IF NOT EXISTS highlights (
     text_original TEXT,
     type TEXT NOT NULL, -- 'lead', 'quote', 'metric', 'general'
     order_index INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS gemini_usage (
+    day TEXT PRIMARY KEY, -- quota day (America/Los_Angeles)
+    calls INTEGER NOT NULL DEFAULT 0,
+    exhausted INTEGER NOT NULL DEFAULT 0
 );
 
 -- Indexes for fast querying & feed cursor pagination
@@ -60,4 +67,5 @@ INSERT OR IGNORE INTO categories (id, name, order_index) VALUES
 INSERT OR IGNORE INTO sources (id, name, url, rss_url, lang, is_active) VALUES
     ('vnexpress', 'VnExpress', 'https://vnexpress.net', 'https://vnexpress.net/rss/tin-moi-nhat.rss', 'vi', 1),
     ('tuoitre', 'Tuổi Trẻ', 'https://tuoitre.vn', 'https://tuoitre.vn/rss/tin-moi-nhat.rss', 'vi', 1),
-    ('techcrunch', 'TechCrunch', 'https://techcrunch.com', 'https://techcrunch.com/feed/', 'en', 1);
+    ('techcrunch', 'TechCrunch', 'https://techcrunch.com', 'https://techcrunch.com/feed/', 'en', 1),
+    ('bbc', 'BBC News', 'https://www.bbc.com/news', 'https://feeds.bbci.co.uk/news/world/rss.xml', 'en', 1);

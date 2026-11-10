@@ -17,6 +17,8 @@ export interface IngestArticle {
   lang: string;
   published_at: string;
   takeaways: string[];
+  /** English originals of `takeaways` when `takeaways` holds a Vietnamese (Gemini) translation. */
+  takeaways_original?: string[] | null;
   highlights: HighlightItem[];
 }
 
@@ -44,6 +46,7 @@ export interface ArticleDTO {
   thumbnail: string | null;
   published_at: string;
   takeaways: string[];
+  takeaways_original: string[];
   highlights?: HighlightItem[];
 }
 

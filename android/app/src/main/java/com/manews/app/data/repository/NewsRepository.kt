@@ -7,50 +7,68 @@ import com.manews.app.data.local.ArticleDao
 import com.manews.app.data.local.ArticleEntity
 import com.manews.app.data.local.ArticleWithHighlights
 import com.manews.app.data.local.HighlightEntity
+import com.manews.app.data.local.TranslationDao
+import com.manews.app.data.local.TranslationEntity
+import com.manews.app.data.translate.OnDeviceTranslator
 import kotlinx.coroutines.flow.Flow
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 enum class NewsScope {
     ALL,
     DOMESTIC,      // lang == "vi"
-    INTERNATIONAL  // lang != "vi" (e.g. "en")
+    INTERNATIONAL; // lang == "en" (shown in English / Vietnamese / bilingual, see ArticleLangMode)
+
+    /** Language filter sent to the API / local cache. */
+    val lang: String? get() = when (this) {
+        ALL -> null
+        DOMESTIC -> "vi"
+        INTERNATIONAL -> "en"
+    }
 }
 
 class NewsRepository(
     private val api: MaNewsApiService,
-    private val dao: ArticleDao
+    private val dao: ArticleDao,
+    private val translationDao: TranslationDao,
+    private val onDeviceTranslator: OnDeviceTranslator
 ) {
 
     fun observeArticles(category: String?, scope: NewsScope): Flow<List<ArticleEntity>> {
         val catId = if (category.isNullOrBlank() || category == "all") null else category
-        return when (scope) {
-            NewsScope.ALL -> {
+        val lang = scope.lang
+        return when {
+            lang == null -> {
                 if (catId == null) dao.getAllArticlesFlow()
                 else dao.getArticlesByCategoryFlow(catId)
             }
-            NewsScope.DOMESTIC -> {
-                if (catId == null) dao.getArticlesByLangFlow("vi")
-                else dao.getArticlesByCategoryAndLangFlow(catId, "vi")
-            }
-            NewsScope.INTERNATIONAL -> {
-                if (catId == null) dao.getArticlesByLangFlow("en")
-                else dao.getArticlesByCategoryAndLangFlow(catId, "en")
-            }
+            catId == null -> dao.getArticlesByLangFlow(lang)
+            else -> dao.getArticlesByCategoryAndLangFlow(catId, lang)
         }
     }
 
-    suspend fun refreshFeed(category: String? = null): Result<Pair<String?, Boolean>> {
+    suspend fun refreshFeed(
+        category: String? = null,
+        scope: NewsScope = NewsScope.ALL
+    ): Result<Pair<String?, Boolean>> {
         return try {
             val catParam = if (category.isNullOrBlank() || category == "all") null else category
-            val response = api.getFeed(category = catParam, cursor = null, limit = 25)
+            val response = api.getFeed(category = catParam, cursor = null, limit = 25, lang = scope.lang)
 
             // 1. Sync inactive sources: delete from local cache
             if (response.activeSources.isNotEmpty()) {
                 dao.deleteArticlesByInactiveSources(response.activeSources)
             }
 
-            // 2. Save new articles to cache
+            // 2. Save new articles to cache. REPLACE means an article that now carries a Gemini
+            //    translation (titleOriginal set) overwrites the untranslated English copy.
             val entities = response.articles.map { it.toEntity() }
             dao.insertArticles(entities)
+
+            // 3. Housekeeping: on-device translations are only a stopgap, don't keep them forever
+            runCatching {
+                translationDao.deleteOlderThan(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(30))
+            }
 
             Result.success(Pair(response.nextCursor, response.hasMore))
         } catch (e: Exception) {
@@ -58,11 +76,15 @@ class NewsRepository(
         }
     }
 
-    suspend fun loadMoreFeed(category: String? = null, cursor: String?): Result<Pair<String?, Boolean>> {
+    suspend fun loadMoreFeed(
+        category: String? = null,
+        cursor: String?,
+        scope: NewsScope = NewsScope.ALL
+    ): Result<Pair<String?, Boolean>> {
         if (cursor == null) return Result.success(Pair(null, false))
         return try {
             val catParam = if (category.isNullOrBlank() || category == "all") null else category
-            val response = api.getFeed(category = catParam, cursor = cursor, limit = 20)
+            val response = api.getFeed(category = catParam, cursor = cursor, limit = 20, lang = scope.lang)
 
             val entities = response.articles.map { it.toEntity() }
             dao.insertArticles(entities)
@@ -74,36 +96,63 @@ class NewsRepository(
     }
 
     suspend fun getArticleDetail(id: String): Result<ArticleWithHighlights> {
-        return try {
-            // Check local cache first
-            val cached = dao.getArticleWithHighlights(id)
-            if (cached != null && cached.highlights.isNotEmpty()) {
-                return Result.success(cached)
-            }
+        val cached = dao.getArticleWithHighlights(id)
 
-            // Fetch from API
+        // An English article cached without a complete Gemini translation is re-fetched: the server may
+        // have translated it since, and that version must replace the cached one.
+        val awaitingGemini = cached != null && cached.article.lang == "en" && !cached.isFullyTranslated()
+        if (cached != null && cached.highlights.isNotEmpty() && !awaitingGemini) {
+            return Result.success(cached)
+        }
+
+        return try {
             val dto = api.getArticleDetail(id)
             val articleEntity = dto.toEntity()
             val highlightEntities = dto.highlights.mapIndexed { idx, h ->
                 h.toEntity(dto.id, idx)
             }
 
-            // Cache in Room
             dao.upsertArticleDetail(articleEntity, highlightEntities)
 
             val updated = dao.getArticleWithHighlights(id)
                 ?: ArticleWithHighlights(articleEntity, highlightEntities)
 
+            // Gemini version arrived: drop the stopgap on-device translations of the old English text.
+            if (awaitingGemini && updated.isFullyTranslated()) {
+                runCatching { translationDao.deleteByKeys(cached!!.englishTexts().map(::sha256)) }
+            }
+
             Result.success(updated)
         } catch (e: Exception) {
-            // Fallback to cached article even if highlights are empty (offline mode)
-            val cached = dao.getArticleWithHighlights(id)
-            if (cached != null) {
-                Result.success(cached)
-            } else {
-                Result.failure(e)
-            }
+            // Offline / server error: keep showing what we have (even without highlights)
+            if (cached != null) Result.success(cached) else Result.failure(e)
         }
+    }
+
+    /**
+     * On-device EN -> VI translation with a persistent cache. [onEach] is called for each text as soon as its
+     * translation is known (cache hits first). Returns false if the ML Kit language pack is unavailable.
+     */
+    suspend fun machineTranslate(texts: List<String>, onEach: (original: String, vietnamese: String) -> Unit): Boolean {
+        val distinct = texts.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (distinct.isEmpty()) return true
+
+        val cached = distinct.chunked(400)
+            .flatMap { chunk -> translationDao.getByKeys(chunk.map(::sha256)) }
+            .associate { it.key to it.text }
+
+        val missing = mutableListOf<String>()
+        for (text in distinct) {
+            val hit = cached[sha256(text)]
+            if (hit != null) onEach(text, hit) else missing.add(text)
+        }
+
+        for (text in missing) {
+            val translated = onDeviceTranslator.translate(text) ?: return false
+            translationDao.insert(TranslationEntity(key = sha256(text), text = translated))
+            onEach(text, translated)
+        }
+        return true
     }
 
     private fun ArticleDto.toEntity(): ArticleEntity {
@@ -119,7 +168,8 @@ class NewsRepository(
             lang = lang,
             thumbnail = thumbnail,
             publishedAt = publishedAt,
-            takeaways = takeaways
+            takeaways = takeaways,
+            takeawaysOriginal = takeawaysOriginal.orEmpty()
         )
     }
 
@@ -132,4 +182,20 @@ class NewsRepository(
             type = type
         )
     }
+
 }
+
+private fun sha256(text: String): String =
+    MessageDigest.getInstance("SHA-256")
+        .digest(text.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+
+/** True when title, takeaways and every highlight carry a server-side (Gemini) Vietnamese translation. */
+fun ArticleWithHighlights.isFullyTranslated(): Boolean =
+    !article.titleOriginal.isNullOrBlank() &&
+        article.takeawaysOriginal.size == article.takeaways.size &&
+        highlights.all { !it.textOriginal.isNullOrBlank() }
+
+/** Every English text of an untranslated article (the texts the on-device translator was given). */
+fun ArticleWithHighlights.englishTexts(): List<String> =
+    listOf(article.title) + article.takeaways + highlights.map { it.text }

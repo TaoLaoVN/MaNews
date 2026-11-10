@@ -26,9 +26,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.manews.app.data.local.ArticleLangMode
 import com.manews.app.data.local.HighlightEntity
 import com.manews.app.ui.common.ChromeCustomTabHelper
+import com.manews.app.ui.common.LangModeSwitch
 import com.manews.app.ui.common.RelativeTimeFormatter
+import com.manews.app.ui.common.Shown
+import com.manews.app.ui.common.hasGeminiTranslation
+import com.manews.app.ui.common.isEnglish
+import com.manews.app.ui.common.pair
+import com.manews.app.ui.common.shown
+import com.manews.app.ui.common.takeawayPairs
+import com.manews.app.ui.common.titlePair
 import com.manews.app.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -38,6 +47,7 @@ fun ArticleDetailScreen(
     onBackClick: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val langMode by viewModel.langMode.collectAsState()
     val context = LocalContext.current
     val articleWithHighlights = uiState.articleWithHighlights
     val article = articleWithHighlights?.article
@@ -123,6 +133,12 @@ fun ArticleDetailScreen(
                 )
             }
         } else {
+            val isEnglish = article.isEnglish()
+            val machine = uiState.machineTranslations
+            val titleShown = if (isEnglish) article.titlePair(machine).shown(langMode) else Shown(article.title, null)
+            val takeawayShown = article.takeawayPairs(machine).map {
+                if (isEnglish) it.shown(langMode) else Shown(it.en, null)
+            }
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -164,20 +180,50 @@ fun ArticleDetailScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = article.title,
+                        text = titleShown.primary,
                         style = MaterialTheme.typography.headlineLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    if (!article.titleOriginal.isNullOrBlank()) {
+                    if (titleShown.secondary != null) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = article.titleOriginal,
-                            style = MaterialTheme.typography.bodyMedium.copy(
+                            text = titleShown.secondary,
+                            style = MaterialTheme.typography.titleMedium.copy(
                                 fontStyle = FontStyle.Italic,
                                 color = TextSecondary
                             )
                         )
+                    }
+                }
+
+                // International article: fast EN | VI | bilingual switch
+                if (isEnglish) {
+                    item {
+                        Column {
+                            LangModeSwitch(
+                                mode = langMode,
+                                onModeSelected = { viewModel.setLangMode(it) },
+                                modifier = Modifier.padding(horizontal = 0.dp)
+                            )
+                            if (langMode != ArticleLangMode.EN) {
+                                val note = when {
+                                    article.hasGeminiTranslation() -> null
+                                    uiState.machineTranslationUnavailable ->
+                                        "Chưa tải được gói dịch trên máy (cần mạng ở lần đầu). Tạm hiển thị tiếng Anh."
+                                    else ->
+                                        "Bản dịch tự động trên máy, sẽ được thay bằng bản dịch chất lượng cao khi sẵn sàng."
+                                }
+                                if (note != null) {
+                                    Text(
+                                        text = note,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -197,7 +243,7 @@ fun ArticleDetailScreen(
                 }
 
                 // 30-Second Summary Card (Takeaways)
-                if (article.takeaways.isNotEmpty()) {
+                if (takeawayShown.isNotEmpty()) {
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -227,7 +273,7 @@ fun ArticleDetailScreen(
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
-                                article.takeaways.forEach { takeaway ->
+                                takeawayShown.forEach { takeaway ->
                                     Row(modifier = Modifier.padding(vertical = 4.dp)) {
                                         Text(
                                             text = "• ",
@@ -235,13 +281,26 @@ fun ArticleDetailScreen(
                                             color = RedPrimary,
                                             fontSize = 16.sp
                                         )
-                                        Text(
-                                            text = takeaway,
-                                            style = MaterialTheme.typography.bodyLarge.copy(
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                lineHeight = 24.sp
+                                        Column {
+                                            Text(
+                                                text = takeaway.primary,
+                                                style = MaterialTheme.typography.bodyLarge.copy(
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    lineHeight = 24.sp
+                                                )
                                             )
-                                        )
+                                            if (takeaway.secondary != null) {
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = takeaway.secondary,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        color = TextSecondary,
+                                                        fontStyle = FontStyle.Italic,
+                                                        lineHeight = 21.sp
+                                                    )
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -267,12 +326,12 @@ fun ArticleDetailScreen(
                         items = highlights,
                         key = { it.id }
                     ) { highlight ->
-                        val isExpanded = uiState.expandedOriginalHighlightIds.contains(highlight.id)
-                        HighlightCard(
-                            highlight = highlight,
-                            isExpanded = isExpanded,
-                            onToggleExpand = { viewModel.toggleOriginalText(highlight.id) }
-                        )
+                        val shown = if (isEnglish) {
+                            highlight.pair(article, machine).shown(langMode)
+                        } else {
+                            Shown(highlight.text, null)
+                        }
+                        HighlightCard(highlight = highlight, shown = shown)
                     }
                 }
 
@@ -288,8 +347,7 @@ fun ArticleDetailScreen(
 @Composable
 fun HighlightCard(
     highlight: HighlightEntity,
-    isExpanded: Boolean,
-    onToggleExpand: () -> Unit
+    shown: Shown
 ) {
     val (bgColor, textColor, badgeText, badgeColor) = when (highlight.type) {
         "metric" -> Quad(MetricBgLight, MetricTextLight, "Số liệu", MetricBadge)
@@ -300,9 +358,7 @@ fun HighlightCard(
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = bgColor,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = !highlight.textOriginal.isNullOrBlank(), onClick = onToggleExpand)
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -324,28 +380,12 @@ fun HighlightCard(
                 }
 
                 Spacer(modifier = Modifier.weight(1f))
-
-                if (!highlight.textOriginal.isNullOrBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Translate,
-                            contentDescription = "Chạm để xem câu gốc",
-                            tint = badgeColor,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (isExpanded) "Ẩn gốc" else "Câu gốc",
-                            style = MaterialTheme.typography.labelSmall.copy(color = badgeColor)
-                        )
-                    }
-                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = highlight.text,
+                text = shown.primary,
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = FontWeight.Medium,
                     lineHeight = 24.sp,
@@ -353,13 +393,13 @@ fun HighlightCard(
                 )
             )
 
-            // Bilingual Original Sentence Expansion
-            if (isExpanded && !highlight.textOriginal.isNullOrBlank()) {
+            // Bilingual mode: second language below the primary text
+            if (shown.secondary != null) {
                 Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider(color = badgeColor.copy(alpha = 0.2f))
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = highlight.textOriginal,
+                    text = shown.secondary,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontStyle = FontStyle.Italic,
                         lineHeight = 20.sp,

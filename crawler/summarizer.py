@@ -204,10 +204,91 @@ def split_sentences_vi(text: str, title: Optional[str] = None) -> List[str]:
     return cleaned
 
 
-def tokenize_syllables(sentence: str) -> List[str]:
-    """Tokenizes sentence into lowercase syllables, excluding stopwords and standalone digits."""
+EN_STOPWORDS = {
+    "the", "a", "an", "and", "or", "but", "of", "to", "in", "on", "at", "for", "with", "by",
+    "from", "as", "is", "are", "was", "were", "be", "been", "it", "its", "that", "this",
+    "these", "those", "has", "have", "had", "will", "would", "can", "could", "also", "not",
+    "he", "she", "they", "we", "you", "i", "his", "her", "their", "our", "which", "who",
+    "than", "so", "if", "about", "into", "more", "up", "out", "said"
+}
+
+RE_EN_ABBREVIATIONS = re.compile(
+    r'\b(Mr|Mrs|Ms|Dr|Prof|Inc|Ltd|Corp|Co|St|Jr|Sr|vs|No|Sen|Rep|Gov|Gen|Lt|Col|Sgt|Mt)\.'
+)
+RE_EN_DOTTED_ACRONYM = re.compile(r'\b(?:\p{Lu}\.){2,}')
+
+RE_EN_BOILERPLATE = re.compile(
+    r'(Image Credits?|Sign up|Subscribe|Read more|Follow us|Newsletter|TechCrunch Disrupt|'
+    r'Click here|All rights reserved|Related:|Watch:|Listen:)',
+    re.IGNORECASE
+)
+
+RE_EN_METRIC = re.compile(
+    r'(\$\s?\d[\d.,]*|\b\d+([.,]\d+)?\s*(%|percent|trillion|billion|million|thousand|users|employees|km|miles|kg)\b)',
+    re.IGNORECASE
+)
+
+RE_EN_QUOTE = re.compile(
+    r'([“"][^”"]{8,}[”"])|(\b(said|says|told|added|argued|claimed|announced|according to)\b)',
+    re.IGNORECASE
+)
+
+RE_EN_LACK_OF_CONTEXT = re.compile(
+    r'^(However|Meanwhile|Also|Additionally|Moreover|In addition|Previously|Earlier|He |She |They |It |This |That |These |Those )'
+)
+
+
+def split_sentences_en(text: str, title: Optional[str] = None) -> List[str]:
+    """Splits English text into clean sentences (balanced quotes, valid start/end, no boilerplate/title)."""
+    if not text:
+        return []
+
+    masked = RE_DECIMAL_NUMBER.sub(lambda m: m.group(0).replace('.', '<DOT>'), text)
+    masked = RE_EN_ABBREVIATIONS.sub(lambda m: m.group(0).replace('.', '<DOT>'), masked)
+    masked = RE_EN_DOTTED_ACRONYM.sub(lambda m: m.group(0).replace('.', '<DOT>'), masked)
+
+    cleaned_pieces: List[str] = []
+    for para in [p.strip() for p in masked.splitlines() if p.strip()]:
+        buffer = ""
+        for piece in re.split(r'(?<=[.?!…]["”\')]?)\s+(?=["“\'(\[]?[\p{Lu}\d])', para):
+            p_clean = piece.strip()
+            if not p_clean:
+                continue
+            buffer = (buffer + " " + p_clean) if buffer else p_clean
+            if (buffer.count('"') + buffer.count('“') + buffer.count('”')) % 2 == 0:
+                cleaned_pieces.append(buffer)
+                buffer = ""
+        if buffer:
+            cleaned_pieces.append(buffer)
+
+    cleaned: List[str] = []
+    seen = set()
+    norm_title = re.sub(r'[^\w\s]', '', title.lower()).strip() if title else ""
+
+    for s in cleaned_pieces:
+        s_clean = re.sub(r'\s+', ' ', s.replace('<DOT>', '.')).strip()
+        if not RE_VALID_END.search(s_clean) or not RE_VALID_START.search(s_clean):
+            continue
+        if not is_quote_balanced(s_clean) or len(s_clean) < 25:
+            continue
+        if RE_EN_BOILERPLATE.search(s_clean):
+            continue
+        norm_s = re.sub(r'[^\w\s]', '', s_clean.lower()).strip()
+        if not norm_s or norm_s in seen:
+            continue
+        if norm_title and (norm_s == norm_title or norm_s.startswith(norm_title) or norm_title.startswith(norm_s)):
+            continue
+        seen.add(norm_s)
+        cleaned.append(s_clean)
+
+    return cleaned
+
+
+def tokenize_syllables(sentence: str, lang: str = "vi") -> List[str]:
+    """Tokenizes sentence into lowercase words, excluding stopwords and standalone digits."""
+    stop = EN_STOPWORDS if lang == "en" else VI_STOPWORDS
     words = re.findall(r'\b[\p{L}\p{N}_]+\b', sentence.lower())
-    return [w for w in words if w not in VI_STOPWORDS and not w.isdigit()]
+    return [w for w in words if w not in stop and not w.isdigit()]
 
 
 def sentence_similarity(words1: List[str], words2: List[str]) -> float:
@@ -225,7 +306,8 @@ def extract_takeaways_and_highlights(
     title: Optional[str] = None,
     max_takeaways: int = 3,
     max_total_sentences: int = 8,
-    max_ratio: float = 0.25
+    max_ratio: float = 0.25,
+    lang: str = "vi"
 ) -> Tuple[List[str], List[Dict[str, Optional[str]]]]:
     """
     Extracts takeaways and non-overlapping highlights.
@@ -233,8 +315,12 @@ def extract_takeaways_and_highlights(
     - Lead takeaway: 1st valid sentence without context transition ("Tuy nhiên", "Trước đó"...).
     - Highlights: NEXT top sentences (strictly disjoint from takeaways).
     """
-    sentences = split_sentences_vi(text, title=title)
+    is_en = lang == "en"
+    sentences = split_sentences_en(text, title=title) if is_en else split_sentences_vi(text, title=title)
     total_n = len(sentences)
+    re_metric = RE_EN_METRIC if is_en else RE_METRIC
+    re_quote = RE_EN_QUOTE if is_en else RE_QUOTE
+    re_context = RE_EN_LACK_OF_CONTEXT if is_en else RE_LACK_OF_CONTEXT
 
     # Strictly floor: total sentences shown <= 25% of article
     allowed_total = min(max_total_sentences, int(math.floor(total_n * max_ratio)))
@@ -244,7 +330,7 @@ def extract_takeaways_and_highlights(
         return [], []
 
     # 1. Build TextRank graph
-    tokenized = [tokenize_syllables(s) for s in sentences]
+    tokenized = [tokenize_syllables(s, lang) for s in sentences]
     graph = nx.Graph()
     for i in range(total_n):
         graph.add_node(i)
@@ -276,13 +362,13 @@ def extract_takeaways_and_highlights(
             score += 0.40
 
         # Check metric
-        is_metric = bool(RE_METRIC.search(s))
+        is_metric = bool(re_metric.search(s))
         if is_metric and not is_lead:
             stype = "metric"
             score += 0.30
 
         # Check quote
-        is_quote = bool(RE_QUOTE.search(s))
+        is_quote = bool(re_quote.search(s))
         if is_quote and not is_lead and not is_metric:
             stype = "quote"
             score += 0.25
@@ -295,7 +381,7 @@ def extract_takeaways_and_highlights(
             score -= 0.25
 
         # Context penalty for takeaways
-        has_context_issue = bool(RE_LACK_OF_CONTEXT.search(s))
+        has_context_issue = bool(re_context.search(s))
         takeaway_score = score - (0.50 if has_context_issue else 0.0)
 
         sentence_meta.append({

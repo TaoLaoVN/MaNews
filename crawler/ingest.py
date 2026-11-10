@@ -1,5 +1,5 @@
 import requests
-from typing import List, Dict, Set
+from typing import List, Dict, Optional, Set
 from config import WORKER_API_URL, INGEST_KEY, BATCH_SIZE
 
 
@@ -33,6 +33,58 @@ def check_existing_urls(urls: List[str], api_url: str = WORKER_API_URL, key: str
             raise RuntimeError(f"check_existing_urls network failure: {e}") from e
 
     return existing_set
+
+
+def _headers(key: str) -> Dict[str, str]:
+    return {"Content-Type": "application/json", "X-Ingest-Key": key}
+
+
+def fetch_pending_translation(limit: int, api_url: str = WORKER_API_URL, key: str = INGEST_KEY) -> List[Dict]:
+    """English articles in D1 that still have no Gemini translation (newest first). [] on any failure."""
+    try:
+        resp = requests.get(
+            f"{api_url.rstrip('/')}/internal/pending-translation",
+            params={"limit": limit}, headers=_headers(key), timeout=15,
+        )
+        if resp.status_code != 200:
+            print(f"[Translate WARN] pending-translation returned {resp.status_code}")
+            return []
+        return resp.json().get("articles", [])
+    except Exception as e:
+        print(f"[Translate WARN] pending-translation failed: {e}")
+        return []
+
+
+def get_gemini_usage(day: str, api_url: str = WORKER_API_URL, key: str = INGEST_KEY) -> Optional[Dict]:
+    """Persisted Gemini call count for a quota day, or None when the ledger is unavailable (e.g. not migrated)."""
+    try:
+        resp = requests.get(
+            f"{api_url.rstrip('/')}/internal/gemini-usage",
+            params={"day": day}, headers=_headers(key), timeout=15,
+        )
+        if resp.status_code != 200:
+            print(f"[Quota WARN] usage ledger returned {resp.status_code}")
+            return None
+        data = resp.json()
+        return {"calls": int(data.get("calls", 0)), "exhausted": bool(data.get("exhausted", False))}
+    except Exception as e:
+        print(f"[Quota WARN] usage ledger unavailable: {e}")
+        return None
+
+
+def add_gemini_usage(day: str, add_calls: int = 0, exhausted: bool = False,
+                     api_url: str = WORKER_API_URL, key: str = INGEST_KEY) -> bool:
+    """Adds to the day's call counter and/or flags the day as exhausted. True only if the ledger accepted it."""
+    try:
+        resp = requests.post(
+            f"{api_url.rstrip('/')}/internal/gemini-usage",
+            json={"day": day, "add_calls": add_calls, "exhausted": exhausted},
+            headers=_headers(key), timeout=15,
+        )
+        return resp.status_code == 200
+    except Exception as e:
+        print(f"[Quota WARN] could not write usage ledger: {e}")
+        return False
 
 
 def push_articles_to_worker(articles: List[Dict], api_url: str = WORKER_API_URL, key: str = INGEST_KEY) -> bool:

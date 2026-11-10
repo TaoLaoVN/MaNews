@@ -15,7 +15,8 @@ interface MaNewsApiService {
     suspend fun getFeed(
         @Query("category") category: String? = null,
         @Query("cursor") cursor: String? = null,
-        @Query("limit") limit: Int = 20
+        @Query("limit") limit: Int = 20,
+        @Query("lang") lang: String? = null
     ): FeedResponse
 
     @GET("articles/{id}")

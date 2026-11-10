@@ -14,6 +14,7 @@ coil = "2.7.0"
 browser = "1.8.0"
 coroutines = "1.8.1"
 junit = "4.13.2"
+mlkitTranslate = "17.0.3"
 
 [libraries]
 junit = { group = "junit", name = "junit", version.ref = "junit" }
@@ -50,6 +51,10 @@ androidx-browser = { group = "androidx.browser", name = "browser", version.ref =
 
 # Coroutines
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutines" }
+
+# On-device translation (fallback while Gemini translation is not available yet)
+mlkit-translate = { group = "com.google.mlkit", name = "translate", version.ref = "mlkitTranslate" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

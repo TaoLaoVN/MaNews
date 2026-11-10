@@ -4,12 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.manews.app.data.local.ArticleEntity
+import com.manews.app.data.local.ArticleLangMode
+import com.manews.app.data.local.UserPreferences
 import com.manews.app.data.repository.NewsRepository
 import com.manews.app.data.repository.NewsScope
+import com.manews.app.ui.common.textsNeedingMachineTranslation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -23,15 +27,25 @@ data class FeedUiState(
     val isLoadingMore: Boolean = false,
     val nextCursor: String? = null,
     val hasMore: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    /** On-device EN -> VI translations (English text -> Vietnamese), for English articles Gemini hasn't translated yet. */
+    val machineTranslations: Map<String, String> = emptyMap(),
+    /** True when the on-device language pack could not be downloaded (needs internet once). */
+    val machineTranslationUnavailable: Boolean = false
 )
 
-class FeedViewModel(private val repository: NewsRepository) : ViewModel() {
+class FeedViewModel(
+    private val repository: NewsRepository,
+    private val preferences: UserPreferences
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(FeedUiState())
     val uiState: StateFlow<FeedUiState> = _uiState.asStateFlow()
 
+    val langMode: StateFlow<ArticleLangMode> = preferences.langMode
+
     private var articlesJob: Job? = null
+    private var translateJob: Job? = null
 
     val categories = listOf(
         CategoryItem("all", "Tất cả"),
@@ -47,6 +61,10 @@ class FeedViewModel(private val repository: NewsRepository) : ViewModel() {
     init {
         observeArticles()
         refresh()
+        // Switching language mode: translate on-device when Vietnamese is now wanted
+        viewModelScope.launch {
+            preferences.langMode.drop(1).collect { requestMachineTranslation() }
+        }
     }
 
     private fun observeArticles() {
@@ -57,8 +75,37 @@ class FeedViewModel(private val repository: NewsRepository) : ViewModel() {
         articlesJob = viewModelScope.launch {
             repository.observeArticles(currentCategory, currentScope).collect { list ->
                 _uiState.update { it.copy(articles = list) }
+                requestMachineTranslation()
             }
         }
+    }
+
+    /**
+     * Stopgap translation: English articles that Gemini has not translated yet get a Vietnamese title and
+     * preview on-device (ML Kit, cached). Once the server provides the Gemini version it replaces these.
+     */
+    private fun requestMachineTranslation() {
+        if (preferences.langMode.value == ArticleLangMode.EN) return
+        val state = _uiState.value
+        val needed = state.articles
+            .take(MAX_TRANSLATED_ARTICLES)
+            .flatMap { it.textsNeedingMachineTranslation(includeAllTakeaways = false) }
+            .map { it.trim() }
+            .distinct()
+            .filter { it !in state.machineTranslations }
+        if (needed.isEmpty()) return
+
+        translateJob?.cancel()
+        translateJob = viewModelScope.launch {
+            val ok = repository.machineTranslate(needed) { original, vietnamese ->
+                _uiState.update { it.copy(machineTranslations = it.machineTranslations + (original to vietnamese)) }
+            }
+            _uiState.update { it.copy(machineTranslationUnavailable = !ok) }
+        }
+    }
+
+    fun setLangMode(mode: ArticleLangMode) {
+        preferences.setLangMode(mode)
     }
 
     fun selectCategory(categoryId: String) {
@@ -70,14 +117,15 @@ class FeedViewModel(private val repository: NewsRepository) : ViewModel() {
 
     fun selectScope(scope: NewsScope) {
         if (_uiState.value.selectedScope == scope) return
-        _uiState.update { it.copy(selectedScope = scope) }
+        _uiState.update { it.copy(selectedScope = scope, nextCursor = null, hasMore = false) }
         observeArticles()
+        refresh()
     }
 
     fun refresh() {
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
-            val result = repository.refreshFeed(_uiState.value.selectedCategory)
+            val result = repository.refreshFeed(_uiState.value.selectedCategory, _uiState.value.selectedScope)
             result.onSuccess { (nextCursor, hasMore) ->
                 _uiState.update {
                     it.copy(
@@ -103,7 +151,7 @@ class FeedViewModel(private val repository: NewsRepository) : ViewModel() {
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingMore = true) }
-            val result = repository.loadMoreFeed(state.selectedCategory, state.nextCursor)
+            val result = repository.loadMoreFeed(state.selectedCategory, state.nextCursor, state.selectedScope)
             result.onSuccess { (nextCursor, hasMore) ->
                 _uiState.update {
                     it.copy(
@@ -118,10 +166,17 @@ class FeedViewModel(private val repository: NewsRepository) : ViewModel() {
         }
     }
 
-    class Factory(private val repository: NewsRepository) : ViewModelProvider.Factory {
+    class Factory(
+        private val repository: NewsRepository,
+        private val preferences: UserPreferences
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return FeedViewModel(repository) as T
+            return FeedViewModel(repository, preferences) as T
         }
+    }
+
+    private companion object {
+        const val MAX_TRANSLATED_ARTICLES = 30
     }
 }

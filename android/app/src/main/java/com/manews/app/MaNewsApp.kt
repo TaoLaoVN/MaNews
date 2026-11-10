@@ -5,6 +5,7 @@ import com.manews.app.data.api.MaNewsApiService
 import com.manews.app.data.local.MaNewsDatabase
 import com.manews.app.data.local.UserPreferences
 import com.manews.app.data.repository.NewsRepository
+import com.manews.app.data.translate.OnDeviceTranslator
 
 class MaNewsApp : Application() {
 
@@ -21,6 +22,6 @@ class MaNewsApp : Application() {
     }
 
     val repository: NewsRepository by lazy {
-        NewsRepository(apiService, database.articleDao())
+        NewsRepository(apiService, database.articleDao(), database.translationDao(), OnDeviceTranslator())
     }
 }

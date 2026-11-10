@@ -27,6 +27,21 @@ function jsonResponse(data: unknown, status = 200, cacheSeconds = 0): Response {
   return new Response(JSON.stringify(data), { status, headers });
 }
 
+function parseStringList(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw);
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function isAuthorized(request: Request, env: Env): boolean {
+  const authKey = request.headers.get('X-Ingest-Key');
+  return !!env.INGEST_KEY && !!authKey && authKey === env.INGEST_KEY;
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -78,13 +93,14 @@ export default {
         for (const article of body.articles) {
           statements.push(
             env.DB.prepare(
-              `INSERT INTO articles (id, url, source_id, category_id, title, title_original, thumbnail, lang, published_at, takeaways)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              `INSERT INTO articles (id, url, source_id, category_id, title, title_original, thumbnail, lang, published_at, takeaways, takeaways_original)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(url) DO UPDATE SET
                  title = excluded.title,
                  title_original = excluded.title_original,
                  thumbnail = excluded.thumbnail,
-                 takeaways = excluded.takeaways`
+                 takeaways = excluded.takeaways,
+                 takeaways_original = excluded.takeaways_original`
             ).bind(
               article.id,
               article.url,
@@ -95,7 +111,10 @@ export default {
               article.thumbnail ?? null,
               article.lang || 'vi',
               article.published_at,
-              JSON.stringify(article.takeaways || [])
+              JSON.stringify(article.takeaways || []),
+              article.takeaways_original && article.takeaways_original.length > 0
+                ? JSON.stringify(article.takeaways_original)
+                : null
             )
           );
 
@@ -157,6 +176,96 @@ export default {
 
         const responseData: CheckUrlsResponse = { existing_urls: existingUrls };
         return jsonResponse(responseData);
+      }
+
+      // 2b. English articles still waiting for a Gemini translation (Internal, protected).
+      // Untranslated English article == lang 'en' with no title_original (title/takeaways/highlights are English).
+      if (path === '/internal/pending-translation' && request.method === 'GET') {
+        if (!isAuthorized(request, env)) {
+          return jsonResponse({ error: 'Unauthorized: Invalid or missing X-Ingest-Key' }, 401);
+        }
+        const limit = Math.min(Math.max(1, parseInt(url.searchParams.get('limit') || '10', 10) || 10), 30);
+
+        const pendingRes = await env.DB.prepare(
+          `SELECT a.id, a.url, a.source_id, a.category_id, a.title, a.thumbnail, a.lang,
+                  a.published_at, a.takeaways
+           FROM articles a
+           JOIN sources s ON a.source_id = s.id
+           WHERE a.lang = 'en' AND a.title_original IS NULL AND s.is_active = 1
+             AND a.takeaways != '[]' AND a.takeaways != ''
+           ORDER BY a.published_at DESC
+           LIMIT ?`
+        ).bind(limit).all<{
+          id: string; url: string; source_id: string; category_id: string; title: string;
+          thumbnail: string | null; lang: string; published_at: string; takeaways: string;
+        }>();
+
+        const rows = pendingRes.results || [];
+        const hMap: Record<string, { text: string; type: string }[]> = {};
+        if (rows.length > 0) {
+          const ph = rows.map(() => '?').join(',');
+          const hRes = await env.DB.prepare(
+            `SELECT article_id, text, type FROM highlights WHERE article_id IN (${ph}) ORDER BY order_index ASC`
+          ).bind(...rows.map((r) => r.id)).all<{ article_id: string; text: string; type: string }>();
+          (hRes.results || []).forEach((h) => {
+            (hMap[h.article_id] ||= []).push({ text: h.text, type: h.type });
+          });
+        }
+
+        return jsonResponse({
+          articles: rows.map((r) => ({
+            id: r.id,
+            url: r.url,
+            source_id: r.source_id,
+            category_id: r.category_id,
+            title: r.title,
+            thumbnail: r.thumbnail,
+            lang: r.lang,
+            published_at: r.published_at,
+            takeaways: parseStringList(r.takeaways),
+            highlights: hMap[r.id] || [],
+          })),
+        });
+      }
+
+      // 2c. Gemini daily quota ledger (Internal, protected). The crawler runs on stateless CI,
+      // so call counts per quota day are kept here to stay under the free-tier daily limit.
+      if (path === '/internal/gemini-usage') {
+        if (!isAuthorized(request, env)) {
+          return jsonResponse({ error: 'Unauthorized: Invalid or missing X-Ingest-Key' }, 401);
+        }
+        try {
+          if (request.method === 'GET') {
+            const day = url.searchParams.get('day') || '';
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+              return jsonResponse({ error: 'day=YYYY-MM-DD required' }, 400);
+            }
+            const row = await env.DB.prepare(
+              'SELECT calls, exhausted FROM gemini_usage WHERE day = ?'
+            ).bind(day).first<{ calls: number; exhausted: number }>();
+            return jsonResponse({ day, calls: row?.calls ?? 0, exhausted: (row?.exhausted ?? 0) === 1 });
+          }
+          if (request.method === 'POST') {
+            const body = (await request.json()) as { day?: string; add_calls?: number; exhausted?: boolean };
+            if (!body?.day || !/^\d{4}-\d{2}-\d{2}$/.test(body.day)) {
+              return jsonResponse({ error: 'day=YYYY-MM-DD required' }, 400);
+            }
+            const add = Math.min(Math.max(0, Math.floor(Number(body.add_calls) || 0)), 100);
+            await env.DB.prepare(
+              `INSERT INTO gemini_usage (day, calls, exhausted) VALUES (?, ?, ?)
+               ON CONFLICT(day) DO UPDATE SET
+                 calls = calls + excluded.calls,
+                 exhausted = MAX(exhausted, excluded.exhausted)`
+            ).bind(body.day, add, body.exhausted ? 1 : 0).run();
+            const row = await env.DB.prepare(
+              'SELECT calls, exhausted FROM gemini_usage WHERE day = ?'
+            ).bind(body.day).first<{ calls: number; exhausted: number }>();
+            return jsonResponse({ day: body.day, calls: row?.calls ?? 0, exhausted: (row?.exhausted ?? 0) === 1 });
+          }
+        } catch (e) {
+          // Table not migrated yet: tell the crawler so it falls back to a conservative per-run cap.
+          return jsonResponse({ error: 'gemini_usage unavailable', detail: String(e) }, 503);
+        }
       }
 
       // 3. Feed Endpoint (Public, Edge cached via Cache API for 5 mins)
@@ -225,8 +334,8 @@ export default {
 
         const sql = `
           SELECT 
-            a.id, a.url, a.title, a.title_original, a.thumbnail, a.lang, 
-            a.published_at, a.takeaways, a.category_id as category,
+            a.id, a.url, a.title, a.title_original, a.thumbnail, a.lang,
+            a.published_at, a.takeaways, a.takeaways_original, a.category_id as category,
             s.id as source_id, s.name as source
           FROM articles a
           JOIN sources s ON a.source_id = s.id
@@ -244,6 +353,7 @@ export default {
           lang: string;
           published_at: string;
           takeaways: string;
+          takeaways_original: string | null;
           category: string;
           source_id: string;
           source: string;
@@ -306,6 +416,7 @@ export default {
             thumbnail: r.thumbnail,
             published_at: r.published_at,
             takeaways: takeawaysList,
+            takeaways_original: parseStringList(r.takeaways_original),
             highlights: highlightsMap[r.id] || [],
           };
         });
@@ -335,7 +446,7 @@ export default {
         const artRes = await env.DB.prepare(
           `SELECT 
              a.id, a.url, a.title, a.title_original, a.thumbnail, a.lang, 
-             a.published_at, a.takeaways, a.category_id as category,
+             a.published_at, a.takeaways, a.takeaways_original, a.category_id as category,
              s.id as source_id, s.name as source, s.is_active
            FROM articles a
            JOIN sources s ON a.source_id = s.id
@@ -349,6 +460,7 @@ export default {
           lang: string;
           published_at: string;
           takeaways: string;
+          takeaways_original: string | null;
           category: string;
           source_id: string;
           source: string;
@@ -389,6 +501,7 @@ export default {
           thumbnail: artRes.thumbnail,
           published_at: artRes.published_at,
           takeaways: takeawaysList,
+          takeaways_original: parseStringList(artRes.takeaways_original),
           highlights: (hRes.results || []).map((h) => ({
             text: h.text,
             text_original: h.text_original,

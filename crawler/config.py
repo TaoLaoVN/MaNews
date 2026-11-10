@@ -4,6 +4,35 @@ import os
 WORKER_API_URL = os.getenv("WORKER_API_URL", "http://127.0.0.1:8787")
 INGEST_KEY = os.getenv("INGEST_KEY", "dev-ingest-secret")
 
+def _env_int(name: str, default: int) -> int:
+    """Reads an int env var; unset/empty/invalid (e.g. an empty GitHub variable) falls back to default."""
+    try:
+        return int(os.getenv(name) or default)
+    except ValueError:
+        return default
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name) or default)
+    except ValueError:
+        return default
+
+
+# Gemini translation (English -> Vietnamese). Limits change often and differ per model/project:
+# set GEMINI_RPM / GEMINI_RPD to the values shown for your key in Google AI Studio.
+# Defaults are deliberately conservative. Use a FREE-tier key (a billed key turns overruns into charges).
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-2.5-flash-lite"
+GEMINI_RPM = _env_int("GEMINI_RPM", 5)                      # requests per minute allowed for the model
+GEMINI_RPD = _env_int("GEMINI_RPD", 100)                    # requests per day allowed for the model
+GEMINI_RPD_USAGE_RATIO = _env_float("GEMINI_RPD_USAGE_RATIO", 0.8)  # never plan to use more than this share of RPD
+GEMINI_MAX_CALLS_PER_RUN = _env_int("GEMINI_MAX_CALLS_PER_RUN", 4)  # hard cap of requests per crawler run
+GEMINI_BATCH_ARTICLES = _env_int("GEMINI_BATCH_ARTICLES", 3)        # articles translated per request
+GEMINI_MAX_INPUT_CHARS = _env_int("GEMINI_MAX_INPUT_CHARS", 12000)  # input size cap per request
+GEMINI_TIMEOUT = _env_int("GEMINI_TIMEOUT", 45)
+CRAWLER_RUNS_PER_DAY = 24  # matches the cron schedule; used to split the daily budget if the ledger is unavailable
+
 # Sources configuration
 SOURCES = {
     "vnexpress": {
@@ -40,6 +69,18 @@ SOURCES = {
         "lang": "en",
         "feeds": {
             "cong-nghe": "https://techcrunch.com/feed/",
+        }
+    },
+    "bbc": {
+        "id": "bbc",
+        "name": "BBC News",
+        "lang": "en",
+        "feeds": {
+            "the-gioi": "https://feeds.bbci.co.uk/news/world/rss.xml",
+            "kinh-te": "https://feeds.bbci.co.uk/news/business/rss.xml",
+            "cong-nghe": "https://feeds.bbci.co.uk/news/technology/rss.xml",
+            "the-thao": "https://feeds.bbci.co.uk/sport/rss.xml",
+            "suc-khoe": "https://feeds.bbci.co.uk/news/health/rss.xml",
         }
     }
 }

@@ -18,6 +18,13 @@ enum class FontSizeScale(val title: String, val scale: Float) {
     LARGE("Lớn", 1.18f)
 }
 
+/** How English (international) articles are shown. */
+enum class ArticleLangMode(val title: String) {
+    EN("EN"),
+    VI("VI"),
+    BILINGUAL("Song ngữ")
+}
+
 class UserPreferences(context: Context) {
 
     private val prefs: SharedPreferences =
@@ -31,6 +38,23 @@ class UserPreferences(context: Context) {
 
     private val _isGridView = MutableStateFlow(loadIsGridView())
     val isGridView: StateFlow<Boolean> = _isGridView.asStateFlow()
+
+    private val _langMode = MutableStateFlow(loadLangMode())
+    val langMode: StateFlow<ArticleLangMode> = _langMode.asStateFlow()
+
+    private fun loadLangMode(): ArticleLangMode {
+        val name = prefs.getString(KEY_LANG_MODE, ArticleLangMode.VI.name)
+        return try {
+            ArticleLangMode.valueOf(name ?: ArticleLangMode.VI.name)
+        } catch (_: Exception) {
+            ArticleLangMode.VI
+        }
+    }
+
+    fun setLangMode(mode: ArticleLangMode) {
+        prefs.edit().putString(KEY_LANG_MODE, mode.name).apply()
+        _langMode.value = mode
+    }
 
     private fun loadThemeMode(): AppThemeMode {
         val name = prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name)
@@ -78,5 +102,6 @@ class UserPreferences(context: Context) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_FONT_SIZE = "font_size"
         private const val KEY_IS_GRID_VIEW = "is_grid_view"
+        private const val KEY_LANG_MODE = "article_lang_mode"
     }
 }

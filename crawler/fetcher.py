@@ -135,7 +135,7 @@ def fetch_article_content(url: str) -> Optional[str]:
         if resp.status_code != 200:
             return None
         text = trafilatura.extract(
-            resp.text,
+            resp.content,  # bytes: let trafilatura detect charset (resp.text mis-decodes UTF-8 pages without a header charset)
             include_comments=False,
             include_tables=False,
             no_fallback=False

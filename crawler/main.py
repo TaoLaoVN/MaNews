@@ -5,6 +5,7 @@ from config import SOURCES, BATCH_SIZE
 from fetcher import fetch_feed_items, fetch_article_content
 from summarizer import extract_takeaways_and_highlights
 from ingest import check_existing_urls, push_articles_to_worker
+from translator import run_translation_phase
 
 
 def run_pipeline() -> int:
@@ -16,8 +17,7 @@ def run_pipeline() -> int:
 
     # Step 1: Discover candidate articles from RSS feeds
     for src_id, src_info in SOURCES.items():
-        if src_info.get("lang") != "vi":
-            continue
+        src_lang = src_info.get("lang", "vi")
 
         print(f"[Pipeline] Scanning RSS feeds for {src_info['name']}...")
         source_count = 0
@@ -32,13 +32,17 @@ def run_pipeline() -> int:
                         seen_urls_in_run.add(url)
                         item["source_id"] = src_id
                         item["category_id"] = cat_id
+                        item["lang"] = src_lang
                         raw_feed_items.append(item)
             except Exception as e:
                 print(f"[Pipeline ERROR] Feed {feed_url} error: {e}")
 
         if source_count == 0:
-            print(f"[Pipeline FATAL] Source {src_info['name']} returned ZERO articles across all feeds!")
-            raise RuntimeError(f"Source {src_info['name']} returned ZERO articles across all feeds")
+            if src_lang == "vi":
+                print(f"[Pipeline FATAL] Source {src_info['name']} returned ZERO articles across all feeds!")
+                raise RuntimeError(f"Source {src_info['name']} returned ZERO articles across all feeds")
+            # An international source being down must not block Vietnamese ingestion
+            print(f"[Pipeline WARN] Source {src_info['name']} returned ZERO articles; skipping.")
 
     print(f"[Pipeline] Found {len(raw_feed_items)} total candidates across all feeds.")
 
@@ -76,14 +80,14 @@ def run_pipeline() -> int:
                 "title": item["title"],
                 "title_original": None,
                 "thumbnail": item["thumbnail"],
-                "lang": "vi",
+                "lang": item["lang"],
                 "published_at": item["published_at"],
                 "takeaways": [],
                 "highlights": []
             })
             continue
 
-        takeaways, highlights = extract_takeaways_and_highlights(body, title=item["title"])
+        takeaways, highlights = extract_takeaways_and_highlights(body, title=item["title"], lang=item["lang"])
         if not takeaways:
             articles_to_ingest.append({
                 "id": item["id"],
@@ -93,7 +97,7 @@ def run_pipeline() -> int:
                 "title": item["title"],
                 "title_original": None,
                 "thumbnail": item["thumbnail"],
-                "lang": "vi",
+                "lang": item["lang"],
                 "published_at": item["published_at"],
                 "takeaways": [],
                 "highlights": []
@@ -108,7 +112,7 @@ def run_pipeline() -> int:
             "title": item["title"],
             "title_original": None,
             "thumbnail": item["thumbnail"],
-            "lang": "vi",
+            "lang": item["lang"],
             "published_at": item["published_at"],
             "takeaways": takeaways,
             "highlights": highlights
@@ -139,4 +143,10 @@ def run_pipeline() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(run_pipeline())
+    exit_code = run_pipeline()
+    # Upgrade English articles to Gemini translations. Never let this fail the crawl.
+    try:
+        run_translation_phase()
+    except Exception as e:
+        print(f"[Translate WARN] translation phase aborted: {type(e).__name__}: {e}")
+    sys.exit(exit_code)

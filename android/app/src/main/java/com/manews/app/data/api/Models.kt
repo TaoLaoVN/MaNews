@@ -22,6 +22,7 @@ data class ArticleDto(
     @SerializedName("thumbnail") val thumbnail: String? = null,
     @SerializedName("published_at") val publishedAt: String,
     @SerializedName("takeaways") val takeaways: List<String> = emptyList(),
+    @SerializedName("takeaways_original") val takeawaysOriginal: List<String>? = null,
     @SerializedName("highlights") val highlights: List<HighlightDto> = emptyList()
 )
 

@@ -108,6 +108,10 @@ dependencies {
 
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.coroutines.play.services)
+
+    // On-device EN -> VI translation (ML Kit)
+    implementation(libs.mlkit.translate)
 
     // Unit Testing
     testImplementation(libs.junit)

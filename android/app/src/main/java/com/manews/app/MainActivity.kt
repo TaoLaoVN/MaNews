@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             composable(Screen.Feed.route) {
                                 val feedViewModel: FeedViewModel = viewModel(
-                                    factory = FeedViewModel.Factory(repository)
+                                    factory = FeedViewModel.Factory(repository, preferences)
                                 )
                                 FeedScreen(
                                     viewModel = feedViewModel,
@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
                                 val articleId = backStackEntry.arguments?.getString("articleId") ?: ""
                                 val detailViewModel: ArticleDetailViewModel = viewModel(
                                     key = articleId,
-                                    factory = ArticleDetailViewModel.Factory(repository, articleId)
+                                    factory = ArticleDetailViewModel.Factory(repository, preferences, articleId)
                                 )
                                 ArticleDetailScreen(
                                     viewModel = detailViewModel,

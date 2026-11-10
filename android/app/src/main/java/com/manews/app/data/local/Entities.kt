@@ -27,7 +27,20 @@ data class ArticleEntity(
     val thumbnail: String? = null,
     val publishedAt: String,
     val takeaways: List<String> = emptyList(),
+    /** English originals of [takeaways] when they hold a Gemini Vietnamese translation (else empty). */
+    val takeawaysOriginal: List<String> = emptyList(),
     val cachedAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * On-device (ML Kit) EN -> VI translation cache, keyed by SHA-256 of the English text.
+ * Only used until the server provides a Gemini translation for the article.
+ */
+@Entity(tableName = "translations")
+data class TranslationEntity(
+    @PrimaryKey val key: String,
+    val text: String,
+    val createdAt: Long = System.currentTimeMillis()
 )
 
 @Entity(
