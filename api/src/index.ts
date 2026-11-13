@@ -785,9 +785,24 @@ export default {
                AND (a.cluster_id IS NULL OR (a.cluster_id = a.id AND a.cluster_id != ?))
              ORDER BY a.published_at DESC LIMIT 120`
           ).bind(artRes.id, cid).all<RelCandidate>();
+          // Topic matches come from the newest stories of every category. The same-category filler is queried
+          // on its own: a sparse category (e.g. "Chuyện lạ") would otherwise be pushed out of those 120 rows.
+          const candidates: RelCandidate[] = candRes.results || [];
+          const catRes = await env.DB.prepare(
+            `SELECT a.id, a.source_id, s.name AS source_name, a.title, a.thumbnail, a.published_at, a.lang,
+                    a.category_id, a.title_original
+             FROM articles a
+             JOIN sources s ON a.source_id = s.id
+             WHERE a.category_id = ? AND a.id != ? AND s.is_active = 1 AND a.takeaways != '[]' AND a.takeaways != ''
+               AND a.id NOT IN (SELECT id FROM removed_articles)
+               AND (a.cluster_id IS NULL OR (a.cluster_id = a.id AND a.cluster_id != ?))
+             ORDER BY a.published_at DESC LIMIT 12`
+          ).bind(artRes.category, artRes.id, cid).all<RelCandidate>();
+          const seen = new Set(candidates.map((c) => c.id));
+          for (const c of catRes.results || []) if (!seen.has(c.id)) candidates.push(c);
           relatedArticles = rankRelated(
             { title: artRes.title, category: artRes.category, lang: artRes.lang, title_original: artRes.title_original },
-            candRes.results || []
+            candidates
           );
         } catch {
           // Related stories are optional: never fail the article because of them
