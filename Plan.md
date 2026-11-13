@@ -232,7 +232,7 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * Ngày 10/11/2026, `INGEST_KEY` đã in ra terminal và nằm trong lịch sử chat. Chủ dự án quyết định **tiếp tục dùng khóa này** (11/11/2026). Nếu sau này đổi khóa: đặt bằng `wrangler secret put INGEST_KEY` (không in ra) và sửa cùng giá trị trong `/etc/manews/crawler.env` trên VPS.
 * Cache Room trong app không tự xóa bài cũ (chỉ xóa bài của nguồn bị tắt), nên feed trên máy vẫn hiện bài quá 3 ngày và cache lớn dần. Cần dọn theo tuổi bài, bỏ qua bài đã lưu.
 * Gson bỏ qua giá trị mặc định của Kotlin: trường không có trong JSON sẽ thành `null`. Mọi trường mới của API phải khai báo nullable trong `ArticleDto` rồi dùng `.orEmpty()`, nếu không app có thể crash khi Worker cũ chưa trả trường đó.
-* Hàng chờ dịch quốc tế: ngày 13/11/2026 có khoảng 780 bài ngoại ngữ chưa dịch, Gemini dùng hết 80/80 yêu cầu của ngày. Cần giới hạn số bài ngoại ngữ nạp mỗi ngày và/hoặc thêm công suất dịch (H2, H5).
+* Hàng chờ dịch quốc tế: ngày 13/11/2026 có khoảng 780 bài ngoại ngữ chưa dịch, Gemini dùng hết 80/80 yêu cầu của ngày. **Hoãn có chủ ý:** chủ dự án quyết định xử lý sau khi phát hành và có người dùng (13/11/2026). Hướng xử lý khi đến lúc: giới hạn số bài ngoại ngữ nạp mỗi ngày (30–50 bài, ưu tiên Thế giới, Kinh tế, Công nghệ) và/hoặc thêm công suất dịch (khóa Muse API chính thức, khóa Gemini thứ hai; H2, H5). Trong lúc chờ, bài chưa dịch hiển thị bản gốc và app dịch tạm bằng ML Kit.
 
 ---
 
@@ -291,3 +291,4 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 | 13/11/2026 | Phát triển "Bài liên quan" trong chi tiết bài (cùng chủ đề trên mọi chuyên mục, bù cùng chuyên mục) |
 | 13/11/2026 | Loại bỏ hoàn toàn MuseWeb (mã nguồn, cấu hình, phiên đăng nhập, gói cài trên VPS) vì không dùng được |
 | 13/11/2026 | **Không lọc nội dung nhạy cảm** ở Chuyện lạ: bài nào báo đã đăng được thì app đăng được. Đã gỡ bộ lọc từ khóa (chủ dự án quyết định) |
+| 13/11/2026 | Hoãn xử lý điểm nghẽn dịch quốc tế đến sau khi phát hành và có người dùng |
