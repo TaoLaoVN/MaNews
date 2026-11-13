@@ -725,14 +725,17 @@ export default {
         try {
           const candRes = await env.DB.prepare(
             `SELECT a.id, a.source_id, s.name AS source_name, a.title, a.thumbnail, a.published_at, a.lang,
-                    a.category_id
+                    a.category_id, a.title_original
              FROM articles a
              JOIN sources s ON a.source_id = s.id
              WHERE a.id != ? AND s.is_active = 1 AND a.takeaways != '[]' AND a.takeaways != ''
                AND (a.cluster_id IS NULL OR (a.cluster_id = a.id AND a.cluster_id != ?))
              ORDER BY a.published_at DESC LIMIT 120`
           ).bind(artRes.id, cid).all<RelCandidate>();
-          relatedArticles = rankRelated(artRes.title, artRes.category, candRes.results || []);
+          relatedArticles = rankRelated(
+            { title: artRes.title, category: artRes.category, lang: artRes.lang, title_original: artRes.title_original },
+            candRes.results || []
+          );
         } catch {
           // Related stories are optional: never fail the article because of them
         }

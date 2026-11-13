@@ -195,7 +195,8 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * **Phía Worker:** `GET /articles/:id` trả thêm `related_articles` (`api/src/related.ts`). Loại bỏ chính bài đó và các bài cùng cụm, chỉ lấy bài đầu cụm của nguồn đang hoạt động. Lỗi ở phần này không làm hỏng việc tải bài. Đã thử trên D1 cục bộ và có test xếp hạng.
 * **Phía app:** Room lên phiên bản 4 với migration thật; danh sách liên quan được làm mới khi quá 15 phút kể từ lần tải trước; điều hướng sang chi tiết bài khác ngay trong app.
 * **Điều kiện xong:** mở một bài có tin cùng chủ đề, thấy cả hai danh sách; bấm vào mở đúng bài; offline vẫn xem được bài đã tải, phần liên quan có thể cũ.
-* **Chưa làm:** đo chất lượng xếp hạng trên dữ liệu thật; cân nhắc dùng đồng thời bản dịch và bản gốc của tiêu đề; bấm vào bài chưa dịch sẽ hiển thị bản gốc.
+* **Giới hạn đã biết:** so khớp chỉ dựa trên tiêu đề nên vẫn có nhiễu (ví dụ cụm "lao đao" làm bài PUBG khớp với bài về giá vàng); khi thử ngày 13/11/2026 khoảng một nửa số bài có kết quả trùng chủ đề là đúng. Tiêu đề **chưa dịch** (tiếng Nga, tiếng Anh) không được so khớp theo từ, chỉ nhận bài cùng chuyên mục và cùng ngôn ngữ. Có thể cải thiện bằng cách tính độ hiếm của từ trong tập bài gần đây hoặc dùng cụm chủ đề của crawler. Test xếp hạng: `npm test` trong `api/` (8 test).
+* **Chưa làm:** đo chất lượng xếp hạng trên số lượng bài lớn hơn; bấm vào bài chưa dịch sẽ hiển thị bản gốc.
 
 ---
 

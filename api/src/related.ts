@@ -14,6 +14,16 @@ export interface RelCandidate {
   published_at: string;
   lang: string;
   category_id: string;
+  /** Set when `title` is a Vietnamese translation of a foreign title. */
+  title_original?: string | null;
+}
+
+/** The article being viewed. */
+export interface RelBase {
+  title: string;
+  category: string;
+  lang: string;
+  title_original?: string | null;
 }
 
 export interface RelatedArticle {
@@ -80,13 +90,21 @@ function features(title: string): { words: Set<string>; pairs: Set<string> } {
   return { words, pairs };
 }
 
+/** A title is Vietnamese text when the article is Vietnamese, or a foreign one that has been translated. */
+function hasVietnameseTitle(a: { lang: string; title_original?: string | null }): boolean {
+  return a.lang === 'vi' || !!a.title_original;
+}
+
 export function rankRelated(
-  title: string,
-  category: string,
+  article: RelBase,
   candidates: RelCandidate[],
   limit = 5
 ): RelatedArticle[] {
+  const { title, category } = article;
   const base = features(title);
+  // Matching works on Vietnamese syllables only: an untranslated foreign title (Russian, English) is never
+  // compared by words, it just gets the same-category fallback among articles of its own language.
+  const topicMatching = hasVietnameseTitle(article);
   const toDto = (c: RelCandidate, match: 'topic' | 'category'): RelatedArticle => ({
     id: c.id,
     source_id: c.source_id,
@@ -101,6 +119,7 @@ export function rankRelated(
 
   const scored: { c: RelCandidate; score: number }[] = [];
   for (const c of candidates) {
+    if (!topicMatching || !hasVietnameseTitle(c)) continue;
     const f = features(c.title);
     let score = 0;
     for (const p of f.pairs) if (base.pairs.has(p) && !GENERIC_PAIRS.has(p)) score += BIGRAM_WEIGHT;
@@ -113,7 +132,7 @@ export function rankRelated(
   if (result.length < MIN_TOTAL) {
     const used = new Set(result.map((r) => r.id));
     const recent = candidates
-      .filter((c) => c.category_id === category && !used.has(c.id))
+      .filter((c) => c.category_id === category && !used.has(c.id) && (topicMatching || c.lang === article.lang))
       .sort((a, b) => (a.published_at < b.published_at ? 1 : -1));
     for (const c of recent) {
       if (result.length >= MIN_TOTAL) break;
