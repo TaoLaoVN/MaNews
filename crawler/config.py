@@ -175,15 +175,6 @@ FOREIGN_LANGS = {"en": "English", "ru": "Russian"}
 
 # Crawler runtime settings
 RETENTION_DAYS = _env_int("RETENTION_DAYS", 3)  # must match the Worker's RETENTION_DAYS (nightly purge)
-
-# "Chuyện lạ" (odd news) is click-bait prone: titles containing these phrases are skipped for that category only.
-# Matched case-insensitively against the title; extend the list as unsuitable stories show up.
-CATEGORY_TITLE_BLOCKLIST = {
-    "chuyen-la": [
-        "tự tử", "tự sát", "tự vẫn", "hiếp dâm", "xâm hại", "dâm ô", "ấu dâm", "khiêu dâm", "18+",
-        "ma túy", "thi thể", "xác chết", "tử vong", "giết người", "cưỡng bức",
-    ],
-}
 BATCH_SIZE = 20
 MAX_ARTICLES_PER_FEED = 10
 REQUEST_TIMEOUT = 10

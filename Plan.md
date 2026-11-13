@@ -115,9 +115,8 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * **Mục tiêu:** đủ nguồn cho bản phát hành đầu và thêm chuyên mục "Chuyện lạ".
 * **Nguồn đã có (9):** xem mục 2. Đã kiểm tra RSS của cả 9 chạy được và có bài.
 * **"Chuyện lạ" (`chuyen-la`):** lấy từ chuyên mục có sẵn của từng báo (không lọc bằng từ khóa hay AI để chọn bài). Đã dò RSS ngày 13/11/2026, có **3 nguồn**: VnExpress (`rss/cuoc-song-do-day.rss`, mục "Cuộc sống đó đây", gần với chuyện lạ chứ không phải chuyên mục riêng), VietnamNet (`rss/chuyen-la.rss`), Thanh Niên (`rss/the-gioi/chuyen-la.rss`). Lưu ý: feed `vnexpress.net/rss/chuyen-la.rss` là feed cũ bị bỏ (bài mới nhất từ tháng 7/2020), lúc dò đầu tiên mình chỉ đọc tiêu đề mà không kiểm tra ngày nên đã chọn nhầm; đã sửa ngày 13/11/2026. Lượng bài thực tế mỗi ngày không đều: VietnamNet nhiều nhất, VnExpress khoảng 2 bài, Thanh Niên khoảng 1 bài. Tuổi Trẻ và Dân Trí không có feed phù hợp (404). Đã làm: migration `0006_chuyen_la_category.sql` và seed trong `schema.sql`, feed trong `config.py`, chuyên mục trong app (`FeedViewModel`, `CategoryLabel`).
-* **Quy tắc nội dung:** chỉ áp cho chuyên mục này, bỏ bài có tiêu đề chứa cụm từ nhạy cảm (tự tử, xâm hại, ma túy, thi thể, tử vong...). Danh sách ở `CATEGORY_TITLE_BLOCKLIST` trong `config.py`, bổ sung dần khi gặp bài không phù hợp. Chỉ lọc theo tiêu đề, chưa lọc nội dung bài.
 * **Thứ tự triển khai bắt buộc:** Worker từ chối **cả lô** nếu có `category_id` chưa có trong bảng `categories`, nên phải áp migration 0006 lên D1 **trước**, rồi mới push crawler (VPS tự `git pull`).
-* **Điều kiện xong:** có ít nhất 3 nguồn trả bài vào "Chuyện lạ" trong D1, app hiển thị đúng chuyên mục, bài chứa cụm từ bị chặn không xuất hiện.
+* **Điều kiện xong:** có ít nhất 3 nguồn trả bài vào "Chuyện lạ" trong D1, app hiển thị đúng chuyên mục.
 * **Rủi ro:** mỗi báo đặt tên và đường dẫn chuyên mục khác nhau, chưa xác minh feed cụ thể.
 
 ### H4. Điều khoản và thiện chí pháp lý — **Đang làm**
@@ -288,6 +287,7 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 | 11/11/2026 | Tiếp tục dùng `INGEST_KEY` hiện tại dù đã lộ trong terminal (chủ dự án chấp nhận rủi ro) |
 | 11/11/2026 | Deploy Worker có cron xóa bài 03:17 giờ VN |
 | 13/11/2026 | Giữ bài 3 ngày thay vì 7 ngày |
-| 13/11/2026 | Làm chuyên mục "Chuyện lạ" từ 3 báo có feed riêng (VnExpress, VietnamNet, Thanh Niên), kèm lọc tiêu đề nhạy cảm |
+| 13/11/2026 | Làm chuyên mục "Chuyện lạ" từ 3 báo có feed riêng (VnExpress, VietnamNet, Thanh Niên) |
 | 13/11/2026 | Phát triển "Bài liên quan" trong chi tiết bài (cùng chủ đề trên mọi chuyên mục, bù cùng chuyên mục) |
 | 13/11/2026 | Loại bỏ hoàn toàn MuseWeb (mã nguồn, cấu hình, phiên đăng nhập, gói cài trên VPS) vì không dùng được |
+| 13/11/2026 | **Không lọc nội dung nhạy cảm** ở Chuyện lạ: bài nào báo đã đăng được thì app đăng được. Đã gỡ bộ lọc từ khóa (chủ dự án quyết định) |

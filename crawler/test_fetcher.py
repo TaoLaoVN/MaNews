@@ -3,7 +3,7 @@ import unittest
 
 from datetime import datetime, timezone
 
-from fetcher import is_within_retention, unescape_html, violates_category_rules
+from fetcher import is_within_retention, unescape_html
 
 
 class UnescapeHtmlTests(unittest.TestCase):
@@ -44,24 +44,6 @@ class RetentionTests(unittest.TestCase):
     def test_unparsable_date_is_kept(self):
         self.assertTrue(is_within_retention("not a date", 7, self.NOW))
         self.assertTrue(is_within_retention(None, 7, self.NOW))
-
-
-class CategoryRulesTests(unittest.TestCase):
-    BL = {"chuyen-la": ["tự tử", "Thi thể"]}
-
-    def test_blocked_phrase_in_chuyen_la(self):
-        self.assertTrue(violates_category_rules("chuyen-la", "Người đàn ông TỰ TỬ vì ...", self.BL))
-        self.assertTrue(violates_category_rules("chuyen-la", "Phát hiện thi thể lạ", self.BL))
-
-    def test_clean_title_passes(self):
-        self.assertFalse(violates_category_rules("chuyen-la", "Hoa sen sinh đôi hiếm gặp", self.BL))
-
-    def test_rules_apply_only_to_their_category(self):
-        self.assertFalse(violates_category_rules("thoi-su", "Phát hiện thi thể trên sông", self.BL))
-
-    def test_default_blocklist_comes_from_config(self):
-        self.assertTrue(violates_category_rules("chuyen-la", "Vụ xâm hại gây chấn động"))
-        self.assertFalse(violates_category_rules("the-gioi", "Vụ xâm hại gây chấn động"))
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ import feedparser
 import requests
 import trafilatura
 from dateutil import parser as date_parser
-from config import USER_AGENT, REQUEST_TIMEOUT, CATEGORY_TITLE_BLOCKLIST
+from config import USER_AGENT, REQUEST_TIMEOUT
 
 # Vietnam Standard Time (UTC+7) for naive timestamps from Vietnamese news RSS (e.g. Tuổi Trẻ)
 VN_TIMEZONE = timezone(timedelta(hours=7))
@@ -85,13 +85,6 @@ def is_within_retention(published_at: str, days: int, now: Optional[datetime] = 
     except (TypeError, ValueError):
         return True
     return dt >= (now or datetime.now(timezone.utc)) - timedelta(days=days)
-
-
-def violates_category_rules(category_id: str, title: str, blocklist: Optional[Dict[str, List[str]]] = None) -> bool:
-    """True when the title contains a phrase blocked for this category (see CATEGORY_TITLE_BLOCKLIST in config)."""
-    phrases = (CATEGORY_TITLE_BLOCKLIST if blocklist is None else blocklist).get(category_id) or []
-    lowered = (title or "").lower()
-    return any(p.lower() in lowered for p in phrases)
 
 
 def generate_article_id(url: str) -> str:
