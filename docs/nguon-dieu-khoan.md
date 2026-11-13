@@ -1,28 +1,109 @@
 # Điều khoản và robots.txt của từng nguồn tin
 
-Mục đích: lưu bằng chứng thiện chí khi dùng RSS của từng báo, và là danh sách việc cần kiểm tra trước khi phát hành.
-**Chỉ ghi những gì đã kiểm tra thật.** Ô "Chưa kiểm tra" nghĩa là chưa ai đọc, không có nghĩa là được phép.
+Mục đích: lưu bằng chứng thiện chí khi dùng RSS của từng báo, và là danh sách việc cần làm trước khi phát hành.
 
-Cách cập nhật: mỗi lần kiểm tra, ghi ngày, đường dẫn trang điều khoản, kết luận (Cho phép / Cấm / Chưa rõ) và trích ngắn câu quyết định.
+**Ngày kiểm tra: 13/11/2026.** Chỉ ghi những gì đã đọc thật ở các trang nêu bên dưới; chỗ nào không tìm thấy thì ghi "không tìm thấy". Đây **không phải ý kiến pháp lý**: kết luận là cách đọc của người kiểm tra, cần luật sư xác nhận nếu app có doanh thu hoặc nhận khiếu nại.
 
-| Nguồn | Khu vực | RSS dùng | robots.txt | Điều khoản sử dụng / bản quyền | Kết luận |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| VnExpress | VN | `vnexpress.net/rss/*.rss` | Chưa ghi lại | Chưa kiểm tra | Chưa rõ |
-| Tuổi Trẻ | VN | `tuoitre.vn/rss/*.rss` | Chưa ghi lại | Chưa kiểm tra | Chưa rõ |
-| Dân Trí | VN | `dantri.com.vn/rss/*.rss` | 10/11/2026: có tải được. Có khối riêng cho bot AI (GPTBot, ClaudeBot, cohere-ai, OAI-SearchBot); chưa đọc đầy đủ rule. Tin VN không qua LLM | Chưa kiểm tra | Chưa rõ |
-| VietnamNet | VN | `vietnamnet.vn/rss/*.rss` | 10/11/2026: có tải được, `User-agent: *` | Chưa kiểm tra | Chưa rõ |
-| Thanh Niên | VN | `thanhnien.vn/rss/*.rss` | 10/11/2026: có tải được, `User-agent: *` | Chưa kiểm tra | Chưa rõ |
-| TechCrunch | Mỹ | `techcrunch.com/feed/` | Chưa ghi lại | Chưa kiểm tra (nội dung qua dịch AI) | Chưa rõ |
-| BBC News | Anh | `feeds.bbci.co.uk/news/*` | Chưa kiểm tra được (lỗi kết nối cục bộ ngày 10/11) | Chưa kiểm tra. Ghi chú: theo trí nhớ, RSS BBC chỉ cho dùng cá nhân phi thương mại, **cần xác minh** | Chưa rõ, rủi ro cao |
-| Meduza | Latvia/Nga | `meduza.io/rss/all` | 10/11/2026: có tải được, `User-agent: *` | Chưa kiểm tra | Chưa rõ |
-| Lenta.ru | Nga | `lenta.ru/rss/news/*` | 10/11/2026: có tải được | Chưa kiểm tra | Chưa rõ |
+Cách app dùng nội dung (để đối chiếu với điều khoản): đọc RSS, tải toàn văn bài để chấm điểm, **chỉ lưu và hiển thị** vài câu chính, kèm tên nguồn và liên kết về bài gốc. Với báo ngoại ngữ, các câu đó được **dịch sang tiếng Việt bằng AI** (Gemini; Muse nếu bật).
+
+## Tóm tắt kết luận
+
+| Nguồn | Kết luận | Lý do chính |
+| :--- | :--- | :--- |
+| BBC News | **Cấm nếu không xin phép** (rõ ràng nhất) | Mọi "business use" của RSS cần xin phép và có thể mất phí; dùng nội dung cho AI hoặc phân tích bằng máy cần xin phép; không được sửa nội dung feed |
+| TechCrunch | **Cấm** với dịch, tóm lược, AI | Feed chỉ được hiển thị nguyên trạng kèm nguồn và liên kết; điều khoản cấm dịch và tạo tác phẩm phái sinh |
+| Lenta.ru | **Cấm** với cách dùng hiện tại | Dịch là tác phẩm phái sinh; cấm bot thu thập tự động nếu chưa được phép; chỉ cho trích tối đa 300 ký tự |
+| Meduza | **Chưa rõ**, mặc định cần xin phép | Cấm đăng lại nếu chưa có phép, trừ bài phát hành theo CC BY (phải kiểm tra từng bài) |
+| VnExpress | **Chưa rõ** | RSS miễn phí cho cá nhân và tổ chức phi lợi nhuận; dùng thương mại cần văn bản đồng ý |
+| Tuổi Trẻ | **Chưa rõ** | Cùng điều khoản RSS với VnExpress; trang điều khoản chung trả 404 |
+| Dân Trí | **Chưa rõ**, nghiêng về cấm nếu thương mại | RSS miễn phí cho cá nhân và tổ chức phi lợi nhuận; cấm sao chép nếu không có văn bản đồng ý |
+| VietnamNet | **Cần văn bản đồng ý** | Chân trang ghi chỉ được phát hành lại thông tin khi có đồng ý bằng văn bản; không có điều khoản RSS |
+| Thanh Niên | **Chưa rõ** | Cho dùng lại nếu ghi nguồn rõ ràng, nhưng chân trang lại cấm sao chép nếu không có văn bản đồng ý |
+
+Chưa nguồn nào nhắc đến việc AI huấn luyện hay dịch bằng AI, ngoài các điều khoản chung về sao chép, dịch và tác phẩm phái sinh nêu bên dưới.
+
+---
+
+## Chi tiết từng nguồn
+
+### BBC News (`feeds.bbci.co.uk/news/*`) — cấm nếu không xin phép
+Trang đã đọc (bằng trình duyệt, vì công cụ đọc web bị chặn):
+* `bbc.co.uk/news/10628494` (trang cũ về RSS, ghi cập nhật 2011): khuyến khích dùng feed trên website nếu ghi nguồn đúng ("BBC News" hoặc "bbc.co.uk/news"), không dùng logo, BBC giữ quyền ngăn việc phân phối.
+* `bbc.co.uk/usingthebbc/terms/can-i-use-bbc-content/` (cập nhật 28/7/2025): cần xin phép để dùng nội dung, và để dùng "anything plucked from our services to develop or train artificial intelligence or to do computer analysis". Với cá nhân: không được "pluck metadata" từ nội dung hoặc RSS; được đưa feed lên website nếu không sửa feed, ghi nguồn kèm liên kết ở nơi dễ thấy, không thêm logo. Không cho dùng ảnh của BBC News cho mục đích thương mại.
+* `bbc.co.uk/usingthebbc/terms/can-i-use-bbc-content-for-my-business/` (cập nhật 24/10/2022): mọi "business use" của RSS cần xin phép trước và có thể phải trả phí. "Business use" gồm dùng để kiếm lợi nhuận, và cả mục đích giáo dục, phi lợi nhuận, chính phủ.
+* robots.txt: chưa đọc được.
+
+Đối chiếu: app tải toàn văn bài, **dịch và tóm lược bằng AI** nên vượt quá việc "hiển thị nguyên trạng feed", và rơi vào phần "AI hoặc phân tích bằng máy" cần xin phép. **Khuyến nghị: tắt BBC cho đến khi có phép.**
+
+### TechCrunch (`techcrunch.com/feed/`) — cấm với dịch, tóm lược, AI
+Trang đã đọc: `techcrunch.com/rss-terms-of-use/`, `techcrunch.com/terms-of-service/` (hiệu lực 1/5/2025), `techcrunch.com/robots.txt`. (`/terms` không tồn tại.)
+* RSS: cho dùng "trong ứng dụng như trình đọc tin", chỉ được hiển thị nội dung có trong feed, phải ghi nguồn TechCrunch và liên kết tới bài đầy đủ, cấm sửa nội dung feed, cấm quảng cáo trong feed, TechCrunch có thể dừng feed bất cứ lúc nào.
+* Điều khoản chung: dịch vụ chỉ "cho mục đích cá nhân phi thương mại"; cấm robot, spider, scraper sao chép dữ liệu; cấm sửa, sao chép, đăng lại, **dịch**, tạo tác phẩm phái sinh nếu chưa được phép. Nội dung của Associated Press bị hạn chế riêng.
+* robots.txt: cấm toàn bộ website với các bot AI (`anthropic-ai`, `ClaudeBot`, `GPTBot`, `CCBot`, `cohere-ai`, `Diffbot`, `Bytespider`... ); nhóm `*` chỉ chặn `/wp-admin/`, `/search/`... 
+
+Đối chiếu: hiển thị nguyên trạng có ghi nguồn thì phù hợp, nhưng **dịch và tóm lược thì bị cấm** nếu chưa được phép. **Khuyến nghị: tắt TechCrunch, hoặc xin phép.**
+
+### Lenta.ru (`lenta.ru/rss/news/*`) — cấm với cách dùng hiện tại
+Trang đã đọc: `lenta.ru/legal/`, `lenta.ru/info/posts/terms_of_use/` (Điều kiện sử dụng, sửa đổi 1/7/2026), `lenta.ru/robots.txt`. (Không tìm thấy trang điều khoản RSS riêng.)
+* Dịch vụ dành cho "mục đích cá nhân phi thương mại".
+* Quy tắc sử dụng, mục 4: cấm script, bot, crawler thu thập thông tin nếu chưa có phép; cấm sửa đổi, chuyển cho bên thứ ba, hoặc tạo sản phẩm phái sinh từ nội dung (dịch thuật được coi là phái sinh).
+* Được trích tối đa **300 ký tự** (không tính dấu câu), bắt buộc ghi chủ sở hữu quyền và nguồn. Không dùng ảnh nếu chưa có đồng ý.
+* robots.txt: có luật riêng cho Yandex và Googlebot, nhóm `*` chặn `/search`, `/auth`, `/comments`..., không có luật cho bot AI.
+
+Đối chiếu: vài câu chính được dịch cho mỗi bài vượt giới hạn 300 ký tự, và việc thu thập bằng crawler thuộc diện cấm nếu chưa có phép. **Khuyến nghị: tắt Lenta, hoặc xin phép.**
+
+### Meduza (`meduza.io/rss/all`) — chưa rõ
+Trang đã đọc: `meduza.io/en/pages/about` (mục "Rules for using our content"), `meduza.io/robots.txt`. Chưa tìm thấy bản tiếng Nga của điều khoản và điều khoản riêng cho RSS.
+* Không được đăng lại nội dung nếu chưa có đồng ý từ tòa soạn.
+* Meduza "thường xuyên" phát hành nội dung theo giấy phép **CC BY**: được đăng lại không cần xin phép nhưng phải ghi tác giả và nguồn (không áp dụng cho ảnh). Trang không nói bài nào thuộc CC BY, nên phải kiểm tra từng bài.
+* robots.txt chỉ chặn `/insite/` và `/embed/`. Không có điều khoản về thu thập tự động hay AI của bên thứ ba (Meduza tự dùng AI dịch sang tiếng Anh).
+
+Đối chiếu: nếu giữ Meduza thì chỉ nên giữ bài ghi rõ CC BY và ghi tác giả, điều crawler hiện **chưa** làm. **Khuyến nghị: tắt cho đến khi có cách nhận biết bài CC BY, hoặc xin phép.**
+
+### VnExpress — chưa rõ
+Trang đã đọc: `vnexpress.net/rss` (mục Điều khoản sử dụng), `vnexpress.net/dieu-khoan-su-dung` (cập nhật 16/3/2023), `vnexpress.net/robots.txt`.
+* RSS: cung cấp **miễn phí cho cá nhân và tổ chức phi lợi nhuận**, yêu cầu "cung cấp rõ các thông tin cần thiết" khi dùng, VnExpress có thể yêu cầu ngừng cung cấp bất cứ lúc nào. Không nói về dùng thương mại.
+* Điều khoản chung (mục Bản quyền và thương hiệu): sao chép hoặc phân phối nội dung "vì mục đích thương mại" mà không có văn bản đồng ý trước là xâm phạm quyền.
+* robots.txt: `User-agent: *` cho phép tất cả, không có độ trễ; cấm một số bot cụ thể (Scrapy, Diffbot...).
+* Liên hệ: `bandoc@vnexpress.net` (góp ý và dữ liệu cá nhân, chưa phải kênh cấp phép).
+
+### Tuổi Trẻ — chưa rõ
+Trang đã đọc: `tuoitre.vn/rss.htm`, `tuoitre.vn/robots.txt`. (`/dieu-khoan-su-dung` trả 404; chưa đọc trang thông tin tòa soạn.)
+* RSS: cùng nội dung với VnExpress: miễn phí cho cá nhân và tổ chức phi lợi nhuận, phải ghi rõ thông tin cần thiết, có thể yêu cầu ngừng bất cứ lúc nào.
+* Chân trang: Tuổi Trẻ giữ bản quyền nội dung. Không thấy điều khoản cho phép dùng lại.
+* robots.txt: `User-agent: *` cho phép tất cả, chặn `/tim-kiem.htm`, `/print/`...; không chặn đường dẫn RSS.
+* Liên hệ: `tto@tuoitre.com.vn` (chưa phải kênh cấp phép).
+
+### Dân Trí — chưa rõ, nghiêng về cấm nếu thương mại
+Trang đã đọc: `dantri.com.vn/rss.htm`, `dantri.com.vn/lien-he.htm`, `dantri.com.vn/robots.txt` (đọc đủ).
+* RSS: miễn phí cho cá nhân và tổ chức phi lợi nhuận, yêu cầu cung cấp rõ thông tin cần thiết (không nói cụ thể), có thể yêu cầu ngừng bất cứ lúc nào.
+* Chân trang: cấm sao chép dưới mọi hình thức nếu không có chấp thuận bằng văn bản.
+* robots.txt: **đã làm rõ điều chưa rõ hôm trước:** các bot AI (GPTBot, ClaudeBot, cohere-ai, OAI-SearchBot, PerplexityBot...) chỉ có `Crawl-delay: 1` và **không bị chặn**. Nhóm `*` chặn một số đường dẫn tìm kiếm và `/print-*.htm`.
+* Liên hệ: `info@dantri.com.vn`.
+
+### VietnamNet — cần văn bản đồng ý
+Trang đã đọc: `vietnamnet.vn/robots.txt`, trang chủ (chân trang). (`/rss` và `/dieu-khoan-su-dung` đều trả 404; không tìm thấy điều khoản RSS.)
+* Chân trang: chỉ được phát hành lại thông tin từ website này khi có đồng ý bằng văn bản của báo.
+* robots.txt: `User-agent: *` cho phép tất cả, chặn `/tim-kiem?`, `/sportapi`; không có luật cho bot AI.
+* Liên hệ: `vietnamnet@vietnamnet.vn`.
+
+### Thanh Niên — chưa rõ
+Trang đã đọc: `thanhnien.vn/rss.html` (Điều kiện sử dụng), `thanhnien.vn/robots.txt`, `thanhnien.vn/thong-tin-toa-soan.html`. (`/dieu-khoan-su-dung` không phải điều khoản của báo.)
+* RSS: khi dùng lại tin của Báo Thanh Niên phải ghi rõ nguồn, nội dung ghi là "Theo Báo Thanh Niên" hoặc "Báo Thanh Niên". Không nói về thương mại, AI hay thu thập.
+* Chân trang: cấm sao chép dưới mọi hình thức nếu không có văn bản đồng ý. Hai điều này mâu thuẫn nhau nên chưa rõ.
+* robots.txt: `User-agent: *` cho phép tất cả, chặn `/tim-kiem.htm`, `/news-*.htm`.
+* Liên hệ: `toasoan@thanhnien.vn`.
+* **Việc app có thể làm ngay:** hiển thị tên nguồn là "Báo Thanh Niên" (hiện là "Thanh Niên") cho đúng cách ghi nguồn báo yêu cầu.
+
+---
 
 ## Việc cần làm
-1. Với từng nguồn: đọc điều khoản sử dụng và chính sách bản quyền, ghi ngày và kết luận vào bảng.
-2. BBC và các nguồn quốc tế: xác minh điều khoản RSS cho mục đích công khai, có dịch và tóm lược. Nguồn nào cấm thì đặt `is_active = 0`.
-3. Dân Trí: đọc đủ rule dành cho bot AI trong robots.txt và ghi lại.
-4. Ưu tiên nguồn có điều khoản dùng lại rõ ràng; tin quốc tế xem xét căn cứ pháp lý của nước phát hành báo.
-5. Lưu ý nhạy cảm: Meduza bị Nga xếp vào diện "tổ chức không mong muốn"; Lenta.ru gần chính quyền Nga. Đây là quyết định biên tập, cần cân nhắc riêng.
+1. **Quyết định cho nhóm nguồn ngoại ngữ** (BBC, TechCrunch, Lenta, Meduza): theo bảng trên đều cấm hoặc chưa rõ với việc dịch và tóm lược. Hoặc tắt (`is_active = 0`), hoặc xin phép bằng văn bản. Việc tắt cũng giải quyết luôn điểm nghẽn dịch quốc tế.
+2. **Nhóm báo trong nước**: xin **văn bản đồng ý** (email cho các địa chỉ liên hệ ở trên), nói rõ app chỉ hiển thị vài câu chính kèm tên nguồn và liên kết về bài gốc, app miễn phí hay thu phí. Điều khoản RSS cho "tổ chức phi lợi nhuận", nên tình trạng thương mại của app là yếu tố quyết định. Ghi câu trả lời và ngày vào file này.
+3. Ghi lại bản chụp hoặc ngày đọc của các trang điều khoản (nội dung có thể đổi).
+4. Kiểm tra lại định kỳ (mỗi quý) và khi thêm nguồn mới.
+5. Nếu app có doanh thu (quảng cáo, đăng ký) thì hỏi luật sư trước.
 
-## Quy trình gỡ nguồn khi có yêu cầu
-Đặt `is_active = 0` cho nguồn trong D1. API ngừng trả bài của nguồn đó, cache API 5 phút, và `/feed` trả danh sách nguồn đang hoạt động để app xóa bài tương ứng khỏi cache Room. Cần thử quy trình này trước khi phát hành (mục 6, giai đoạn 4).
+## Quy trình gỡ nguồn hoặc gỡ bài khi có yêu cầu
+* **Gỡ cả nguồn:** đặt `is_active = 0` cho nguồn trong D1. API ngừng trả bài của nguồn đó (cache 5 phút), và `/feed` trả danh sách nguồn đang hoạt động để app xóa bài tương ứng khỏi cache Room.
+* **Gỡ một bài:** lệnh ẩn hoặc xóa theo id bài trong bot Telegram (xem `docs/huong-dan-telegram-bot.md`), hoặc endpoint nội bộ `POST /internal/moderate`. App xóa bài khỏi cache trên máy ở lần làm mới feed kế tiếp.

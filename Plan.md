@@ -99,7 +99,7 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * **Đã làm:** Worker có cron `17 20 * * *` UTC (03:17 giờ VN) xóa bài có `published_at` cũ hơn `RETENTION_DAYS` (đặt là 3 trong `wrangler.jsonc`, mặc định của code là 7 nếu thiếu biến), xóa theo lô 500 bài, tối đa 40 lô mỗi đêm (nằm trong giới hạn 50 truy vấn D1). Endpoint `POST /internal/cleanup` (khóa nội bộ) xem trước số bài sẽ xóa, chỉ xóa thật khi có `?execute=1`. Crawler bỏ qua bài cũ hơn `RETENTION_DAYS` để không nạp lại bài vừa bị xóa. Đã thử trên D1 cục bộ: 1.203 bài cũ bị xóa qua 3 lô, bài mới giữ nguyên, highlight đi theo.
 * **Phạm vi:** không xóa bài đã lưu trên máy người dùng (Room); không xóa nguồn hay chuyên mục.
 * **Điều kiện xong:** sau đêm đầu tiên, log Worker ghi dòng `[purge]` với số bài đã xóa; `SELECT count(*) FROM articles WHERE published_at < <3 ngày trước>` bằng 0. Cron đã chạy thật: ngày 13/11/2026 bài cũ nhất trong D1 là 5/11 (các bài thử nghiệm từ 2025 đã bị xóa).
-* **Rủi ro:** `RETENTION_DAYS` của Worker (`wrangler.jsonc`) và crawler (`config.py`, hoặc biến môi trường trên VPS) phải khớp nhau. Cache Room trên máy người dùng **không tự xóa** bài cũ (chỉ xóa bài của nguồn bị tắt), nên feed trong app vẫn còn bài quá 3 ngày; cần dọn cache cục bộ theo tuổi bài và bỏ qua bài đã lưu (chưa làm, xem mục 7). Bài đầu cụm bị xóa trước các bài còn lại của cụm sẽ làm các bài đó không hiện trong feed (xem mục 7).
+* **Rủi ro:** `RETENTION_DAYS` của Worker (`wrangler.jsonc`) và crawler (`config.py`, hoặc biến môi trường trên VPS) phải khớp nhau. App đã tự dọn cache Room: mỗi lần làm mới feed, bài quá 3 ngày bị xóa khỏi máy, **trừ bài đã lưu** (hằng số `RETENTION_DAYS` trong `NewsRepository.kt` phải khớp giá trị của server). Bài đầu cụm bị xóa trước các bài còn lại của cụm sẽ làm các bài đó không hiện trong feed (xem mục 7).
 
 ### H2. Lịch cào theo giờ đọc của người Việt — **Đang làm**
 * **Mục tiêu:** 5h sáng có đủ bài VN mới và đủ bài quốc tế đã dịch.
@@ -119,13 +119,20 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * **Điều kiện xong:** có ít nhất 3 nguồn trả bài vào "Chuyện lạ" trong D1, app hiển thị đúng chuyên mục.
 * **Rủi ro:** mỗi báo đặt tên và đường dẫn chuyên mục khác nhau, chưa xác minh feed cụ thể.
 
-### H4. Điều khoản và thiện chí pháp lý — **Đang làm**
+### H4. Điều khoản và thiện chí pháp lý — **Đã đọc điều khoản (13/11/2026), chờ quyết định về nguồn**
 * **Mục tiêu:** có hồ sơ chứng minh thiện chí và loại nguồn không cho phép.
-* **Đã làm:** tạo `docs/nguon-dieu-khoan.md` (ghi robots.txt đã kiểm tra ngày 10/11, các ô điều khoản để trống đúng nghĩa "chưa kiểm tra").
-* **Còn lại:** đọc điều khoản từng nguồn và ghi ngày, kết luận. Ưu tiên nguồn có điều khoản dùng lại rõ ràng. Với tin quốc tế, xem căn cứ pháp lý của nước phát hành báo. BBC (theo trí nhớ chỉ cho dùng cá nhân phi thương mại) và Dân Trí (khối rule riêng cho bot AI) cần đọc đầu tiên.
+* **Đã làm:** đọc điều khoản và robots.txt của cả 9 nguồn, ghi kết luận, đường dẫn và liên hệ vào `docs/nguon-dieu-khoan.md`. Đây không phải ý kiến pháp lý.
+* **Kết quả chính:**
+  * **BBC: cấm nếu không xin phép** (mọi dùng RSS cho "business use" cần phép và có thể mất phí; dùng cho AI hoặc phân tích bằng máy cần phép; không được sửa feed). **TechCrunch** cấm dịch và tạo tác phẩm phái sinh; **Lenta.ru** cấm dịch, cấm bot thu thập tự động, chỉ cho trích 300 ký tự. **Meduza** cần phép trừ bài phát hành theo CC BY (phải kiểm tra từng bài).
+  * **Báo trong nước:** VnExpress, Tuổi Trẻ và Dân Trí cho RSS **miễn phí cho cá nhân và tổ chức phi lợi nhuận**, chưa nói về thương mại, và cấm sao chép khi chưa có văn bản đồng ý. VietnamNet chỉ cho phát hành lại khi có đồng ý bằng văn bản. Thanh Niên cho dùng lại nếu ghi "Theo Báo Thanh Niên", nhưng chân trang lại cấm sao chép khi chưa có văn bản đồng ý.
+  * Không nguồn nào nhắc tới AI của bên thứ ba ngoài các điều khoản chung. robots.txt của Dân Trí **không chặn** bot AI (chỉ đặt độ trễ 1 giây).
+* **Khuyến nghị đang chờ chủ dự án quyết định:**
+  1. Nhóm ngoại ngữ (BBC, TechCrunch, Lenta, Meduza): tắt (`is_active = 0`) hoặc xin phép bằng văn bản. Tắt cũng giải quyết điểm nghẽn dịch quốc tế.
+  2. Nhóm trong nước: gửi email xin **văn bản đồng ý** (địa chỉ liên hệ có trong file), nói rõ app chỉ hiển thị vài câu kèm tên nguồn và liên kết, và app miễn phí hay thu phí. Tình trạng thương mại của app là yếu tố quyết định.
+  3. Hiển thị tên nguồn "Báo Thanh Niên" thay vì "Thanh Niên" cho đúng cách ghi nguồn báo yêu cầu.
 * **Giữ nguyên:** trích dẫn ngắn (tối đa 8 câu và 25% số câu của bài), luôn dẫn nguồn và link bài gốc, phản hồi nhanh yêu cầu gỡ.
-* **Điều kiện xong:** mọi nguồn có kết luận trong file; nguồn bị cấm đã `is_active = 0`.
-* **Rủi ro:** Google Play nhận khiếu nại DMCA cho mọi app, kể cả app chỉ phát hành ở Việt Nam. Nếu có doanh thu thì cần hỏi luật sư.
+* **Điều kiện xong:** mọi nguồn có quyết định (giữ kèm văn bản đồng ý, hoặc tắt); nguồn bị cấm đã `is_active = 0`.
+* **Rủi ro:** Google Play nhận khiếu nại DMCA cho mọi app, kể cả app chỉ phát hành ở Việt Nam. Nếu có doanh thu thì cần hỏi luật sư. Điều khoản có thể đổi: kiểm tra lại mỗi quý.
 
 ### H5. Dịch quốc tế: Gemini và Muse chạy song song — **Gemini Xong; Muse xong code, Chờ thông tin**
 * **Mục tiêu:** giảm thời gian dịch và có phương án dự phòng khi hết quota.
@@ -138,16 +145,16 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
   * Gemini hiện chỉ có 1 khóa; nếu dùng 2 khóa từ 2 tài khoản thì chấp nhận rủi ro điều khoản của Google (đây là quyết định của chủ dự án).
 * **Điều kiện xong:** một lượt chạy thật có cả hai bên dịch bài, log ghi số yêu cầu của từng bên, không bài nào bị bỏ sót.
 
-### H6. Bot Telegram cho admin — **Chờ thông tin**
-* **Mục tiêu:** theo dõi tiến trình từ xa, tự động, không cần SSH.
-* **Chia 3 tầng:**
-  1. **Báo cáo tự động:** bảng `crawl_runs` trong D1 (số bài mới theo nguồn, số lỗi, số phút, quota còn lại). Bot gửi tóm tắt buổi sáng (ví dụ 7h) và cảnh báo ngay khi có sự cố (nguồn không có bài mới, lỗi bóc nội dung, quota gần hết).
+### H6. Bot Telegram cho admin — **Lệnh quản trị bài: xong code, chờ bạn cài bot; báo cáo tự động: chưa làm**
+* **Mục tiêu:** theo dõi và quản trị từ xa qua Telegram, không cần SSH.
+* **Đã làm (13/11/2026): lệnh quản trị bài** (xem H13): `/find`, `/article`, `/hide`, `/unhide`, `/delete`, `/status`, `/help`. Worker nhận webhook tại `/telegram/webhook`, **không giữ token bot** (trả lời bằng chính phản hồi webhook), chỉ nghe đúng một chat ID và đúng chuỗi bí mật. Hướng dẫn cài từng bước: `docs/huong-dan-telegram-bot.md`.
+* **Chờ bạn:** làm theo hướng dẫn (tạo bot, lấy chat ID, cất 2 secret, đăng ký webhook), và chạy migration 0007 cùng `wrangler deploy` nếu chưa có.
+* **Chưa làm (tầng 1 và 2, cần Worker gửi tin chủ động nên lúc đó mới phải cất token vào Worker):**
+  1. **Báo cáo tự động:** bảng `crawl_runs` trong D1 (số bài mới theo nguồn, số lỗi, số phút, quota còn lại), tóm tắt buổi sáng (ví dụ 7h) và cảnh báo ngay khi có sự cố.
   2. **Giám sát độc lập:** Cron Trigger của Worker kiểm tra "đã X giờ không có ingest" rồi báo Telegram, vì nếu VPS hoặc crawler hỏng thì không tự báo được.
-  3. **Lệnh điều khiển** qua webhook trên Worker: `/status`, `/source off <nguồn>` (đặt `is_active = 0`, dùng cho quy trình gỡ nguồn), `/push ...`, và các lệnh nhanh khác (sẽ thảo luận thêm).
-* **Chờ thông tin:** token bot (tạo từ BotFather) và chat ID của bạn.
-* **Bảo mật:** token nằm trong secret của Worker; chỉ nhận lệnh từ chat ID của admin; kiểm tra secret của webhook.
-* **Điều kiện xong (tầng 1 và 2):** bạn nhận bản tóm tắt buổi sáng; tắt cron VPS thử thì nhận cảnh báo trong thời gian đã định.
-* Việc này cũng hoàn thành hạng mục "cảnh báo nguồn không trả bài" và "theo dõi hạn mức" của giai đoạn 4.
+  3. Lệnh `/source off <nguồn>` (đặt `is_active = 0`), `/push ...` và các lệnh nhanh khác.
+* **Bảo mật:** chỉ chấp nhận lệnh từ một chat ID; kiểm tra chuỗi bí mật của webhook; khi thiếu cấu hình, Worker từ chối mọi lệnh.
+* Hoàn thành tầng 1 và 2 cũng hoàn thành hạng mục "cảnh báo nguồn không trả bài" và "theo dõi hạn mức" của giai đoạn 4.
 
 ### H7. Thông báo đẩy — **Chờ thông tin**
 * **Mục tiêu:** kéo người dùng quay lại bằng tin đúng chuyên mục họ quan tâm.
@@ -179,9 +186,10 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
   * Nếu tài khoản developer yêu cầu, qua kênh kiểm thử kín trước.
 * **Điều kiện xong:** app công khai, quy trình gỡ nguồn đã thử thành công, mọi nguồn trong app có kết luận điều khoản (H4).
 
-### H10. Nhãn "Dịch/tóm tắt bởi AI" trong app — **Chưa làm**
+### H10. Nhãn "Dịch/tóm tắt bởi AI" trong app — **Xong code** (chờ phát hành app)
 * **Mục tiêu:** minh bạch nội dung do AI tạo, đáp ứng điều khoản của nhà cung cấp AI và hồ sơ Play Store.
-* **Phạm vi:** hiển thị nhãn trên màn hình bài viết quốc tế (bản dịch) và ghi rõ trong trang Giới thiệu. Không gỡ dấu hiệu nguồn gốc.
+* **Đã làm:** màn hình bài viết quốc tế hiện dòng "Bản dịch tiếng Việt do AI thực hiện, có thể có sai sót. Hãy xem bài gốc để đối chiếu." khi đang hiển thị bản dịch của server; thẻ "Nội dung tự động và AI" trong trang Giới thiệu giải thích tin trong nước chọn câu bằng thuật toán (không dùng AI viết lại) còn tin quốc tế được AI dịch. Bản dịch tạm trên máy (ML Kit) vẫn có dòng "Dịch tự động trên máy" như cũ.
+* **Phạm vi:** không gỡ dấu hiệu nguồn gốc của nhà cung cấp AI.
 
 ### H11. Chuyển cron sang VPS — **Xong**
 * Đã chạy thật ngày 10–11/11/2026. Nếu VPS sự cố: chạy thủ công workflow trên GitHub Actions.
@@ -196,6 +204,15 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * **Điều kiện xong:** mở một bài có tin cùng chủ đề, thấy cả hai danh sách; bấm vào mở đúng bài; offline vẫn xem được bài đã tải, phần liên quan có thể cũ.
 * **Giới hạn đã biết:** so khớp chỉ dựa trên tiêu đề nên vẫn có nhiễu (ví dụ cụm "lao đao" làm bài PUBG khớp với bài về giá vàng); khi thử ngày 13/11/2026 khoảng một nửa số bài có kết quả trùng chủ đề là đúng. Tiêu đề **chưa dịch** (tiếng Nga, tiếng Anh) không được so khớp theo từ, chỉ nhận bài cùng chuyên mục và cùng ngôn ngữ. Có thể cải thiện bằng cách tính độ hiếm của từ trong tập bài gần đây hoặc dùng cụm chủ đề của crawler. Test xếp hạng: `npm test` trong `api/` (8 test).
 * **Chưa làm:** đo chất lượng xếp hạng trên số lượng bài lớn hơn; bấm vào bài chưa dịch sẽ hiển thị bản gốc.
+
+### H13. Ẩn hoặc xóa một bài theo id — **Xong code** (chờ migration 0007 và deploy Worker)
+* **Mục tiêu:** gỡ nhanh một bài khi có yêu cầu của chủ bài hoặc nội dung sai, bằng một lệnh.
+* **Hai chế độ:** **ẩn** (`hide`, khôi phục được bằng `unhide`) và **xóa hẳn** (`delete`, xóa bài và highlight, không khôi phục được).
+* **Thiết kế:** bảng `removed_articles` (migration `0007_removed_articles.sql`) làm ba việc: đánh dấu bài đã ẩn (mọi truy vấn công khai bỏ qua); là "bia mộ" cho bài đã xóa để `check-urls` báo URL đó "đã có" nên crawler **không nạp lại**; và là danh sách `removed_ids` mà `/feed` trả ở trang đầu để app xóa các bài đó khỏi cache trên máy người dùng (kể cả bài đã lưu). Bản ghi tự dọn sau 7 ngày. Nếu bài bị gỡ là bài đầu của một cụm, các bài còn lại của cụm tự thành bài đầu riêng.
+* **Cách dùng:** lệnh Telegram (H6) hoặc `POST /internal/moderate` với khóa nội bộ và `{"id", "action"}`. `/find` giúp tìm id từ tiêu đề.
+* **Kiểm thử:** 40 bước đầu-cuối chạy trên Worker và D1 cục bộ (`api/test/e2e_moderation.py`), cùng test đơn vị (`npm test` trong `api/`, 14 test). Chưa chạy trên dữ liệu thật.
+* **Giới hạn:** bài biến mất khỏi API sau tối đa vài phút (cache 5 phút) và khỏi máy người dùng ở lần làm mới feed kế tiếp, không tức thì.
+* **Điều kiện xong:** ẩn một bài qua Telegram thì bài biến mất khỏi app trong vài phút và hiện lại khi bỏ ẩn; xóa một bài thì crawler không nạp lại nó ở các lượt sau.
 
 ---
 
@@ -230,7 +247,6 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * Cửa sổ 12 giờ của `recent-articles` so sánh chuỗi ngày giờ khác định dạng nên ranh giới có thể rộng hơn (tới cả ngày). Chưa gây lỗi.
 * Meduza chỉ có 1 feed tổng nên mọi bài rơi vào "Thời sự".
 * Ngày 10/11/2026, `INGEST_KEY` đã in ra terminal và nằm trong lịch sử chat. Chủ dự án quyết định **tiếp tục dùng khóa này** (11/11/2026). Nếu sau này đổi khóa: đặt bằng `wrangler secret put INGEST_KEY` (không in ra) và sửa cùng giá trị trong `/etc/manews/crawler.env` trên VPS.
-* Cache Room trong app không tự xóa bài cũ (chỉ xóa bài của nguồn bị tắt), nên feed trên máy vẫn hiện bài quá 3 ngày và cache lớn dần. Cần dọn theo tuổi bài, bỏ qua bài đã lưu.
 * Gson bỏ qua giá trị mặc định của Kotlin: trường không có trong JSON sẽ thành `null`. Mọi trường mới của API phải khai báo nullable trong `ArticleDto` rồi dùng `.orEmpty()`, nếu không app có thể crash khi Worker cũ chưa trả trường đó.
 * Hàng chờ dịch quốc tế: ngày 13/11/2026 có khoảng 780 bài ngoại ngữ chưa dịch, Gemini dùng hết 80/80 yêu cầu của ngày. **Hoãn có chủ ý:** chủ dự án quyết định xử lý sau khi phát hành và có người dùng (13/11/2026). Hướng xử lý khi đến lúc: giới hạn số bài ngoại ngữ nạp mỗi ngày (30–50 bài, ưu tiên Thế giới, Kinh tế, Công nghệ) và/hoặc thêm công suất dịch (khóa Muse API chính thức, khóa Gemini thứ hai; H2, H5). Trong lúc chờ, bài chưa dịch hiển thị bản gốc và app dịch tạm bằng ML Kit.
 
@@ -256,9 +272,10 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * [ ] Lịch cào theo giờ đọc: hàng đợi dịch ban đêm và thứ tự hiển thị (H2).
 
 ### Giai đoạn 4: Vận hành và phát hành
-* [ ] Bot Telegram tầng 1 và 2 (H6).
-* [ ] Điều khoản từng nguồn (H4).
-* [ ] Nhãn AI trong app (H10).
+* [x] Lệnh quản trị bài qua Telegram và ẩn/xóa theo id (H6, H13): code xong, chờ bạn cài bot.
+* [ ] Bot Telegram tầng 1 và 2: báo cáo tự động và giám sát độc lập (H6).
+* [x] Đọc điều khoản từng nguồn (H4, 13/11/2026). [ ] Quyết định giữ hoặc tắt từng nguồn.
+* [x] Nhãn AI trong app (H10, code xong).
 * [ ] Thử quy trình gỡ nguồn (H9).
 * [ ] Hồ sơ Play Store và phát hành (H9).
 
@@ -292,3 +309,6 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 | 13/11/2026 | Loại bỏ hoàn toàn MuseWeb (mã nguồn, cấu hình, phiên đăng nhập, gói cài trên VPS) vì không dùng được |
 | 13/11/2026 | **Không lọc nội dung nhạy cảm** ở Chuyện lạ: bài nào báo đã đăng được thì app đăng được. Đã gỡ bộ lọc từ khóa (chủ dự án quyết định) |
 | 13/11/2026 | Hoãn xử lý điểm nghẽn dịch quốc tế đến sau khi phát hành và có người dùng |
+| 13/11/2026 | Thêm lệnh ẩn/xóa bài theo id (ẩn khôi phục được, xóa hẳn kèm bia mộ để crawler không nạp lại), tích hợp vào backend và bot Telegram |
+| 13/11/2026 | App tự dọn cache theo tuổi bài (3 ngày, trừ bài đã lưu) và đồng bộ danh sách bài bị gỡ |
+| 13/11/2026 | Đã đọc điều khoản 9 nguồn; ngoại ngữ cấm hoặc cần phép, trong nước cần văn bản đồng ý; chờ chủ dự án quyết định |
