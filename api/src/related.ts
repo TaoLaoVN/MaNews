@@ -36,9 +36,19 @@ const STOPWORDS = new Set([
   'the', 'and', 'of', 'to', 'in', 'is', 'for', 'on', 'at', 'by', 'with',
 ]);
 
-const MIN_TOPIC_SCORE = 3;   // one shared syllable pair, or three shared words
+const MIN_TOPIC_SCORE = 4;   // e.g. one distinctive syllable pair plus one word, or four shared words
 const MIN_TOTAL = 3;         // top up with same-category stories until the list has this many
 const BIGRAM_WEIGHT = 3;
+
+// Words and pairs that appear in headlines of every topic: they join a pair but never score on their own
+// (otherwise "Việt Nam" or "đầu tiên" would relate unrelated stories).
+const GENERIC_WORDS = new Set([
+  'việt', 'nam', 'năm', 'ngày', 'tháng', 'hôm', 'nay', 'mới', 'nhất', 'đầu', 'tiên', 'tiếp', 'tục', 'lớn',
+  'nhiều', 'thêm', 'hơn', 'vụ', 'cùng', 'làm', 'đưa', 'chỉ', 'đạo', 'nhà', 'nước', 'thành', 'phố',
+]);
+const GENERIC_PAIRS = new Set([
+  'việt nam', 'đầu tiên', 'tiếp tục', 'hôm nay', 'chỉ đạo', 'nhà nước', 'thành phố', 'thế giới',
+]);
 
 /** Lowercased significant tokens in order (stopwords and bare years become null so pairs never span them). */
 function tokens(title: string): (string | null)[] {
@@ -51,6 +61,7 @@ function tokens(title: string): (string | null)[] {
   return words.map((w) => {
     if (w.length < 2 || STOPWORDS.has(w)) return null;
     if (/^(19|20)\d\d$/.test(w)) return null; // years match everything
+    if (/^\d{1,2}$/.test(w)) return null;      // day/month numbers ("13.11") match everything
     return w;
   });
 }
@@ -92,8 +103,8 @@ export function rankRelated(
   for (const c of candidates) {
     const f = features(c.title);
     let score = 0;
-    for (const p of f.pairs) if (base.pairs.has(p)) score += BIGRAM_WEIGHT;
-    for (const w of f.words) if (base.words.has(w)) score += 1;
+    for (const p of f.pairs) if (base.pairs.has(p) && !GENERIC_PAIRS.has(p)) score += BIGRAM_WEIGHT;
+    for (const w of f.words) if (base.words.has(w) && !GENERIC_WORDS.has(w)) score += 1;
     if (score >= MIN_TOPIC_SCORE) scored.push({ c, score });
   }
   scored.sort((a, b) => b.score - a.score || (a.c.published_at < b.c.published_at ? 1 : -1));
