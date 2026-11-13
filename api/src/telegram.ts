@@ -1,0 +1,150 @@
+/**
+ * Telegram admin bot, served by the Worker as a webhook (POST /telegram/webhook).
+ *
+ * The Worker never calls api.telegram.org: it answers an update by returning the reply as the webhook's JSON
+ * response, so it does not need the bot token at all (the token is only used once, to register the webhook).
+ * Two checks protect it: the secret token Telegram echoes in a header, and the admin's chat id.
+ */
+import type { Env } from './types.ts';
+// The explicit ".ts" and `type` keywords let Node run the unit tests directly (npm test); the bundler accepts them too.
+import {
+  type ArticleBrief,
+  type ModerationAction,
+  findArticles,
+  getArticleBrief,
+  isValidArticleId,
+  moderateArticle,
+  systemStatus,
+} from './moderation.ts';
+
+export interface TelegramUpdate {
+  message?: {
+    text?: string;
+    chat?: { id?: number | string; type?: string };
+  };
+}
+
+export interface TelegramReply {
+  method: 'sendMessage';
+  chat_id: number | string;
+  text: string;
+  disable_web_page_preview: boolean;
+}
+
+const MAX_IDS = 10;
+const TELEGRAM_TEXT_LIMIT = 4000; // Telegram rejects messages over 4096 characters
+
+export const HELP_TEXT = [
+  'Lệnh quản trị MaNews:',
+  '/find <từ khóa> : tìm bài theo tiêu đề, trả về id',
+  '/article <id> : xem thông tin một bài',
+  '/hide <id> [id...] : ẩn bài (khôi phục được bằng /unhide)',
+  '/unhide <id> [id...] : bỏ ẩn',
+  '/delete <id> [id...] : xóa hẳn (KHÔNG khôi phục được)',
+  '/status : tình trạng dữ liệu',
+  '',
+  `Một lệnh nhận tối đa ${MAX_IDS} id. Bài biến mất khỏi app sau tối đa vài phút (cache) và khỏi bộ nhớ máy người dùng ở lần làm mới tiếp theo.`,
+].join('\n');
+
+export function parseCommand(text: string | undefined): { cmd: string; args: string[] } | null {
+  if (!text || text[0] !== '/') return null;
+  const [head, ...args] = text.trim().split(/\s+/);
+  const cmd = head.slice(1).split('@')[0].toLowerCase(); // "/hide@MyBot" -> "hide"
+  return cmd ? { cmd, args } : null;
+}
+
+/** True only for the configured admin chat. A missing configuration means nobody is allowed. */
+export function isAdminChat(update: TelegramUpdate, env: Env): boolean {
+  const admin = (env.TELEGRAM_ADMIN_CHAT_ID || '').trim();
+  const chat = update.message?.chat;
+  return !!admin && chat?.id !== undefined && String(chat.id) === admin;
+}
+
+const STATUS_LABEL = { visible: 'đang hiển thị', hidden: 'ĐÃ ẨN', deleted: 'ĐÃ XÓA' } as const;
+
+function formatBrief(a: ArticleBrief): string {
+  const meta = [a.source_name, a.category_id, a.published_at].filter(Boolean).join(' · ');
+  return [`${a.id} [${STATUS_LABEL[a.status]}]`, meta, a.title, a.url].filter(Boolean).join('\n');
+}
+
+function clip(text: string): string {
+  return text.length <= TELEGRAM_TEXT_LIMIT ? text : text.slice(0, TELEGRAM_TEXT_LIMIT - 3) + '...';
+}
+
+async function runModeration(env: Env, action: ModerationAction, ids: string[]): Promise<string> {
+  if (ids.length === 0) return `Thiếu id bài. Ví dụ: /${action} a_1234abcd5678`;
+  if (ids.length > MAX_IDS) return `Tối đa ${MAX_IDS} id mỗi lệnh.`;
+  const lines: string[] = [];
+  for (const id of [...new Set(ids)]) {
+    const r = await moderateArticle(env, id, action);
+    lines.push(`${r.ok ? 'OK' : 'LỖI'}: ${r.message}\n${r.article ? formatBrief(r.article) : id}`);
+  }
+  return lines.join('\n\n');
+}
+
+async function answer(update: TelegramUpdate, env: Env): Promise<string | null> {
+  const parsed = parseCommand(update.message?.text);
+  if (!parsed) return null; // ordinary chat text: stay silent
+  const { cmd, args } = parsed;
+
+  switch (cmd) {
+    case 'start':
+    case 'help':
+      return HELP_TEXT;
+
+    case 'find': {
+      const keyword = args.join(' ').trim();
+      if (keyword.length < 2) return 'Nhập từ khóa ít nhất 2 ký tự. Ví dụ: /find giá xăng';
+      const found = await findArticles(env, keyword, 8);
+      if (found.length === 0) return `Không có bài nào khớp "${keyword}".`;
+      return found.map(formatBrief).join('\n\n');
+    }
+
+    case 'article': {
+      const id = args[0];
+      if (!id || !isValidArticleId(id)) return 'Cú pháp: /article <id>';
+      const a = await getArticleBrief(env, id);
+      return a ? formatBrief(a) : `Không tìm thấy bài ${id}`;
+    }
+
+    case 'hide':
+      return runModeration(env, 'hide', args);
+    case 'unhide':
+      return runModeration(env, 'unhide', args);
+    case 'delete':
+      return runModeration(env, 'delete', args);
+
+    case 'status': {
+      const s = await systemStatus(env);
+      return [
+        'Tình trạng dữ liệu:',
+        `Tổng số bài: ${s.total}`,
+        `Bài mới trong 1 giờ qua: ${s.last_hour}`,
+        `Bài nạp gần nhất (UTC): ${s.newest ?? 'chưa có'}`,
+        `Bài chưa dịch (ngoại ngữ): ${s.untranslated}`,
+        `Đang ẩn: ${s.hidden} · Đã xóa (7 ngày): ${s.deleted}`,
+      ].join('\n');
+    }
+
+    default:
+      return 'Lệnh không hợp lệ. Gõ /help để xem danh sách lệnh.';
+  }
+}
+
+/** Returns the reply to send, or null when the update must be ignored (not the admin, not a command). */
+export async function handleTelegramUpdate(update: TelegramUpdate, env: Env): Promise<TelegramReply | null> {
+  if (!isAdminChat(update, env)) return null;
+  let text: string | null;
+  try {
+    text = await answer(update, env);
+  } catch (e) {
+    text = 'Có lỗi khi xử lý lệnh: ' + (e instanceof Error ? e.message : 'không rõ');
+  }
+  if (text === null) return null;
+  return {
+    method: 'sendMessage',
+    chat_id: update.message!.chat!.id!,
+    text: clip(text),
+    disable_web_page_preview: true,
+  };
+}

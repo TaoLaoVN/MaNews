@@ -80,6 +80,8 @@ export interface FeedResponse {
   articles: ArticleDTO[];
   next_cursor: string | null;
   active_sources: string[];
+  /** Ids hidden or deleted in the last 7 days (first page only): the app removes them from its cache. */
+  removed_ids?: string[];
 }
 
 export interface Env {
@@ -87,4 +89,8 @@ export interface Env {
   INGEST_KEY: string;
   /** Days an article is kept before the nightly purge deletes it (default 7). */
   RETENTION_DAYS?: string;
+  /** Telegram admin bot: shared secret Telegram echoes in a header (set with `wrangler secret put`). */
+  TELEGRAM_WEBHOOK_SECRET?: string;
+  /** Telegram admin bot: the only chat id whose commands are obeyed. */
+  TELEGRAM_ADMIN_CHAT_ID?: string;
 }

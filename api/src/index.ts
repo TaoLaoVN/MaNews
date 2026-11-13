@@ -8,6 +8,8 @@ import {
   HighlightItem,
 } from './types';
 import { rankRelated, RelCandidate, RelatedArticle } from './related';
+import { ModerationAction, moderateArticle } from './moderation';
+import { TelegramUpdate, handleTelegramUpdate } from './telegram';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -72,6 +74,8 @@ async function purgeExpiredArticles(env: Env, days: number, dryRun: boolean) {
     deleted += n;
     if (n < PURGE_CHUNK) { chunks++; break; }
   }
+  // Tombstones / hidden marks are only needed while a removed article could still come back or be cached.
+  await env.DB.prepare("DELETE FROM removed_articles WHERE created_at < datetime('now', '-7 days')").run();
   return { dry_run: false, retention_days: days, cutoff, deleted, chunks };
 }
 
@@ -193,6 +197,31 @@ export default {
         return jsonResponse({ success: true, ingested: body.articles.length });
       }
 
+      // 1c. Hide / unhide / delete one article (Internal, protected). Body: {"id": "...", "action": "hide|unhide|delete"}
+      if (path === '/internal/moderate' && request.method === 'POST') {
+        if (!isAuthorized(request, env)) {
+          return jsonResponse({ error: 'Unauthorized: Invalid or missing X-Ingest-Key' }, 401);
+        }
+        const body = (await request.json().catch(() => null)) as { id?: string; action?: string } | null;
+        const action = body?.action;
+        if (!body?.id || (action !== 'hide' && action !== 'unhide' && action !== 'delete')) {
+          return jsonResponse({ error: 'Body must be {"id": "...", "action": "hide|unhide|delete"}' }, 400);
+        }
+        const result = await moderateArticle(env, body.id, action as ModerationAction);
+        return jsonResponse(result, result.ok ? 200 : result.article ? 409 : 404);
+      }
+
+      // 1d. Telegram admin bot webhook. The reply is returned as the webhook response (no outbound call, no bot token).
+      if (path === '/telegram/webhook' && request.method === 'POST') {
+        const secret = request.headers.get('X-Telegram-Bot-Api-Secret-Token');
+        if (!env.TELEGRAM_WEBHOOK_SECRET || !secret || secret !== env.TELEGRAM_WEBHOOK_SECRET) {
+          return jsonResponse({ error: 'Unauthorized' }, 401);
+        }
+        const update = (await request.json().catch(() => null)) as TelegramUpdate | null;
+        const reply = update ? await handleTelegramUpdate(update, env) : null;
+        return jsonResponse(reply ?? {}, 200);
+      }
+
       // 2. Check Existing URLs (Internal, protected)
       if (path === '/internal/check-urls' && request.method === 'POST') {
         const authKey = request.headers.get('X-Ingest-Key');
@@ -205,15 +234,17 @@ export default {
           return jsonResponse({ existing_urls: [] });
         }
 
-        // Query URLs in chunks of 50
+        // Query URLs in chunks of 45 (the query binds each chunk twice and D1 allows 100 parameters)
         const existingUrls: string[] = [];
-        const chunkSize = 50;
+        const chunkSize = 45;
         for (let i = 0; i < body.urls.length; i += chunkSize) {
           const chunk = body.urls.slice(i, i + chunkSize);
           const placeholders = chunk.map(() => '?').join(',');
           const res = await env.DB.prepare(
-            `SELECT url FROM articles WHERE url IN (${placeholders})`
-          ).bind(...chunk).all<{ url: string }>();
+            `SELECT url FROM articles WHERE url IN (${placeholders})
+             UNION
+             SELECT url FROM removed_articles WHERE url IN (${placeholders})`
+          ).bind(...chunk, ...chunk).all<{ url: string }>();
 
           (res.results || []).forEach((r) => existingUrls.push(r.url));
         }
@@ -245,6 +276,7 @@ export default {
           SELECT id, title, category_id, source_id, published_at, takeaways, cluster_id
           FROM articles
           WHERE takeaways != '[]' AND takeaways != ''
+            AND id NOT IN (SELECT id FROM removed_articles)
         `;
         const params: (string | number)[] = [];
         if (since) {
@@ -301,7 +333,8 @@ export default {
            FROM articles a
            JOIN sources s ON a.source_id = s.id
            WHERE a.lang IN ('en', 'ru') AND a.title_original IS NULL AND s.is_active = 1
-             AND a.takeaways != '[]' AND a.takeaways != ''${failureFilter}
+             AND a.takeaways != '[]' AND a.takeaways != ''
+             AND a.id NOT IN (SELECT id FROM removed_articles)${failureFilter}
            ORDER BY a.published_at DESC
            LIMIT ?`;
 
@@ -457,7 +490,8 @@ export default {
           `a.source_id IN (${placeholders})`,
           "a.takeaways != '[]'",
           "a.takeaways != ''",
-          "(a.cluster_id IS NULL OR a.cluster_id = a.id)"
+          "(a.cluster_id IS NULL OR a.cluster_id = a.id)",
+          "a.id NOT IN (SELECT id FROM removed_articles)"
         ];
 
         if (category) {
@@ -563,6 +597,7 @@ export default {
             FROM articles a
             JOIN sources s ON a.source_id = s.id
             WHERE a.cluster_id IN (${cPlaceholders}) AND a.id != a.cluster_id AND s.is_active = 1
+              AND a.id NOT IN (SELECT id FROM removed_articles)
             ORDER BY a.published_at DESC
           `;
           try {
@@ -621,10 +656,24 @@ export default {
           };
         });
 
+        // The app drops these from its local cache (first page only: one extra query per refresh).
+        let removedIds: string[] | undefined;
+        if (!cursor) {
+          try {
+            const rr = await env.DB.prepare(
+              "SELECT id FROM removed_articles WHERE created_at >= datetime('now', '-7 days') ORDER BY created_at DESC LIMIT 500"
+            ).all<{ id: string }>();
+            removedIds = (rr.results || []).map((r) => r.id);
+          } catch {
+            // table not migrated yet
+          }
+        }
+
         const feedResponse: FeedResponse = {
           articles: formattedArticles,
           next_cursor: nextCursor,
           active_sources: activeSources,
+          removed_ids: removedIds,
         };
 
         const res = jsonResponse(feedResponse, 200, 300);
@@ -668,7 +717,8 @@ export default {
                s.id as source_id, s.name as source, s.is_active
              FROM articles a
              JOIN sources s ON a.source_id = s.id
-             WHERE a.id = ? AND a.takeaways != '[]' AND a.takeaways != ''`
+             WHERE a.id = ? AND a.takeaways != '[]' AND a.takeaways != ''
+               AND a.id NOT IN (SELECT id FROM removed_articles)`
           ).bind(articleId).first();
         } catch {
           // Fallback if cluster_id column not migrated yet
@@ -679,7 +729,8 @@ export default {
                s.id as source_id, s.name as source, s.is_active
              FROM articles a
              JOIN sources s ON a.source_id = s.id
-             WHERE a.id = ? AND a.takeaways != '[]' AND a.takeaways != ''`
+             WHERE a.id = ? AND a.takeaways != '[]' AND a.takeaways != ''
+               AND a.id NOT IN (SELECT id FROM removed_articles)`
           ).bind(articleId).first();
         }
 
@@ -706,6 +757,7 @@ export default {
              FROM articles a
              JOIN sources s ON a.source_id = s.id
              WHERE a.cluster_id = ? AND a.id != ? AND s.is_active = 1
+               AND a.id NOT IN (SELECT id FROM removed_articles)
              ORDER BY a.published_at DESC`
           ).bind(cid, artRes.id).all<{
             id: string;
@@ -729,6 +781,7 @@ export default {
              FROM articles a
              JOIN sources s ON a.source_id = s.id
              WHERE a.id != ? AND s.is_active = 1 AND a.takeaways != '[]' AND a.takeaways != ''
+               AND a.id NOT IN (SELECT id FROM removed_articles)
                AND (a.cluster_id IS NULL OR (a.cluster_id = a.id AND a.cluster_id != ?))
              ORDER BY a.published_at DESC LIMIT 120`
           ).bind(artRes.id, cid).all<RelCandidate>();

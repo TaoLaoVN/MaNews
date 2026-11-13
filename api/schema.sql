@@ -78,3 +78,15 @@ INSERT OR IGNORE INTO sources (id, name, url, rss_url, lang, is_active) VALUES
     ('bbc', 'BBC News', 'https://www.bbc.com/news', 'https://feeds.bbci.co.uk/news/world/rss.xml', 'en', 1),
     ('meduza', 'Meduza', 'https://meduza.io', 'https://meduza.io/rss/all', 'ru', 1),
     ('lenta', 'Lenta.ru', 'https://lenta.ru', 'https://lenta.ru/rss/news', 'ru', 1);
+
+-- Hidden / permanently deleted articles (see migrations/0007_removed_articles.sql)
+CREATE TABLE IF NOT EXISTS removed_articles (
+    id TEXT PRIMARY KEY,
+    url TEXT NOT NULL,
+    title TEXT,
+    source_id TEXT,
+    action TEXT NOT NULL CHECK (action IN ('hidden', 'deleted')),
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_removed_url ON removed_articles(url);
+CREATE INDEX IF NOT EXISTS idx_removed_created ON removed_articles(created_at);
