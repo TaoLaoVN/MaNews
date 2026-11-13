@@ -183,6 +183,8 @@ check("report has the header and totals", "Báo cáo sáng MaNews" in t and "Bà
 check("report lists every source with its count", all(n in t for n in ["VnExpress 1", "BBC News 1", "Lenta.ru 0"]) or "Lenta.ru" in t, t)
 check("report counts the translation backlog (3 untranslated foreign)", "Hàng chờ dịch (mọi bài ngoại ngữ chưa dịch): 3" in t, t)
 check("report counts foreign 24h and translated", "Bài ngoại ngữ nạp 24 giờ qua: 4, đã dịch: 1" in t or "đã dịch: 1" in t, t)
+check("report splits the translation backlog by source", "Chưa dịch theo nguồn:" in t and "Meduza 1" in t and "Lenta.ru 1" in t, t)
+check("report labels removed articles with the retention days", "Đã xóa (3 ngày)" in t, t)
 check("report shows Gemini use", "Gemini hôm nay" in t and "42 yêu cầu" in t, t)
 check("report names the silent source", "Nguồn im lặng hơn 12 giờ: Lenta.ru" in t, t)
 n = len(SENT)

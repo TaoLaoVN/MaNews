@@ -80,7 +80,7 @@ export interface FeedResponse {
   articles: ArticleDTO[];
   next_cursor: string | null;
   active_sources: string[];
-  /** Ids hidden or deleted in the last 7 days (first page only): the app removes them from its cache. */
+  /** Ids hidden or deleted within the retention window (first page only): the app removes them from its cache. */
   removed_ids?: string[];
 }
 

@@ -142,6 +142,8 @@ s, body = tg("/find a%b_")
 check("LIKE wildcards are escaped", "Không có bài nào" in body["text"], body["text"])
 s, body = tg("/status")
 check("/status reports counts", "Tổng số bài" in body["text"] and "Đang ẩn" in body["text"], body["text"])
+check("/status lists the sources with their own counts", "Số bài theo nguồn" in body["text"] and "VnExpress:" in body["text"], body["text"])
+check("/status uses Vietnam time and the 3-day label", "(giờ VN)" in body["text"] and "Đã xóa (3 ngày)" in body["text"], body["text"])
 
 # --- internal endpoint
 s, body = call("POST", "/internal/moderate", {"id": "x2", "action": "hide"})

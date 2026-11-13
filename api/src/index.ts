@@ -11,6 +11,7 @@ import { rankRelated, RelCandidate, RelatedArticle } from './related';
 import { ModerationAction, moderateArticle } from './moderation';
 import { TelegramUpdate, handleTelegramUpdate, isValidWebhookSecret } from './telegram';
 import { buildReportText, runHealthCheck, runMorningReport } from './monitor';
+import { retentionDays } from './retention';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -46,15 +47,9 @@ function isAuthorized(request: Request, env: Env): boolean {
   return !!env.INGEST_KEY && !!authKey && authKey === env.INGEST_KEY;
 }
 
-// ---- Retention: articles older than RETENTION_DAYS (default 7) are deleted every night ----
-const DEFAULT_RETENTION_DAYS = 7;
+// ---- Retention: articles older than RETENTION_DAYS (default 3, see retention.ts) are deleted every night ----
 const PURGE_CHUNK = 500;       // articles deleted per D1 batch (no bound ids: D1 allows only 100 parameters per query)
 const PURGE_MAX_CHUNKS = 40;   // Workers Free allows 50 D1 queries per invocation; the rest waits for the next night
-
-function retentionDays(env: Env): number {
-  const n = parseInt(env.RETENTION_DAYS || '', 10);
-  return Number.isFinite(n) && n >= 1 ? Math.min(n, 365) : DEFAULT_RETENTION_DAYS;
-}
 
 async function purgeExpiredArticles(env: Env, days: number, dryRun: boolean) {
   const cutoff = new Date(Date.now() - days * 86400000).toISOString().slice(0, 19) + 'Z';
@@ -75,8 +70,10 @@ async function purgeExpiredArticles(env: Env, days: number, dryRun: boolean) {
     deleted += n;
     if (n < PURGE_CHUNK) { chunks++; break; }
   }
-  // Tombstones / hidden marks are only needed while a removed article could still come back or be cached.
-  await env.DB.prepare("DELETE FROM removed_articles WHERE created_at < datetime('now', '-7 days')").run();
+  // Tombstones / hidden marks are only needed while a removed article could still come back (the crawler skips
+  // articles older than the retention) or sit in an app cache (the app prunes at the same age).
+  await env.DB.prepare("DELETE FROM removed_articles WHERE created_at < datetime('now', '-' || ? || ' days')")
+    .bind(Math.max(days, retentionDays(env))).run();
   return { dry_run: false, retention_days: days, cutoff, deleted, chunks };
 }
 
@@ -695,8 +692,8 @@ export default {
         if (!cursor) {
           try {
             const rr = await env.DB.prepare(
-              "SELECT id FROM removed_articles WHERE created_at >= datetime('now', '-7 days') ORDER BY created_at DESC LIMIT 500"
-            ).all<{ id: string }>();
+              "SELECT id FROM removed_articles WHERE created_at >= datetime('now', '-' || ? || ' days') ORDER BY created_at DESC LIMIT 500"
+            ).bind(retentionDays(env)).all<{ id: string }>();
             removedIds = (rr.results || []).map((r) => r.id);
           } catch {
             // table not migrated yet

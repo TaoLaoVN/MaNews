@@ -10,6 +10,7 @@
  * Alert state lives in `monitor_state` so an incident is announced once, not every 15 minutes.
  */
 import type { Env } from './types.ts';
+import { retentionDays } from './retention.ts';
 
 // ------------------------------------------------------------------ pure helpers (unit-tested)
 
@@ -70,6 +71,15 @@ export function decideAlert(a: {
   return 'none';
 }
 
+export interface SourceStat {
+  id: string;
+  name: string;
+  active: boolean;
+  total: number;
+  new24h: number;
+  untranslated: number;
+}
+
 export interface ReportData {
   nowMs: number;
   total: number;
@@ -79,11 +89,13 @@ export interface ReportData {
   foreign24h: number;
   foreignTranslated24h: number;
   untranslatedBacklog: number;
+  untranslatedBySource: { name: string; n: number }[];
   geminiDay: string;
   geminiCalls: number;
   geminiExhausted: boolean;
   hidden: number;
   deleted: number;
+  retentionDays: number;
   silentSources: string[];
 }
 
@@ -99,14 +111,54 @@ export function formatReport(d: ReportData): string {
     '',
     `Bài ngoại ngữ nạp 24 giờ qua: ${d.foreign24h}, đã dịch: ${d.foreignTranslated24h}`,
     `Hàng chờ dịch (mọi bài ngoại ngữ chưa dịch): ${d.untranslatedBacklog}`,
+  ];
+  if (d.untranslatedBySource.length) {
+    lines.push(`Chưa dịch theo nguồn: ${d.untranslatedBySource.map((s) => `${s.name} ${s.n}`).join(' · ')}`);
+  }
+  lines.push(
     `Gemini hôm nay (${d.geminiDay}): ${d.geminiCalls} yêu cầu${d.geminiExhausted ? ', ĐÃ HẾT QUOTA' : ''}`,
     '',
     `Tổng số bài đang lưu: ${d.total}`,
-    `Đang ẩn: ${d.hidden} · Đã xóa (7 ngày): ${d.deleted}`,
-  ];
+    `Đang ẩn: ${d.hidden} · Đã xóa (${d.retentionDays} ngày): ${d.deleted}`,
+  );
   if (d.silentSources.length) {
     lines.push('', `Nguồn im lặng hơn 12 giờ: ${d.silentSources.join(', ')}`);
   }
+  return lines.join('\n');
+}
+
+export interface StatusData {
+  nowMs: number;
+  total: number;
+  last1h: number;
+  newest: string | null;
+  sources: SourceStat[];
+  untranslated: number;
+  hidden: number;
+  deleted: number;
+  retentionDays: number;
+}
+
+/** The /status answer: totals, then every source with its own numbers (times in Vietnam time, UTC+7). */
+export function formatStatus(d: StatusData): string {
+  const newestMs = parseSqliteUtc(d.newest);
+  const newest = newestMs === null
+    ? 'chưa có bài'
+    : `${formatVnTime(newestMs)} (giờ VN), cách đây ${formatAge((d.nowMs - newestMs) / MIN)}`;
+  const lines = [
+    `Tình trạng dữ liệu, ${formatVnTime(d.nowMs)} (giờ VN)`,
+    '',
+    `Tổng số bài: ${d.total} · Bài mới trong 1 giờ qua: ${d.last1h}`,
+    `Bài nạp gần nhất: ${newest}`,
+    '',
+    'Số bài theo nguồn (đang lưu, trong ngoặc là mới trong 24 giờ):',
+  ];
+  for (const s of d.sources) lines.push(`${s.name}${s.active ? '' : ' (đã tắt)'}: ${s.total} (${s.new24h})`);
+  if (d.sources.length === 0) lines.push('(chưa có nguồn nào)');
+  lines.push('', `Bài ngoại ngữ chưa dịch: ${d.untranslated}`);
+  const waiting = d.sources.filter((s) => s.untranslated > 0).sort((x, y) => y.untranslated - x.untranslated);
+  lines.push(...(waiting.length ? waiting.map((s) => `${s.name}: ${s.untranslated}`) : ['Không có bài nào đang chờ dịch']));
+  lines.push('', `Đang ẩn: ${d.hidden} · Đã xóa (${d.retentionDays} ngày): ${d.deleted}`);
   return lines.join('\n');
 }
 
@@ -155,14 +207,22 @@ function silentMinutes(newest: string | null, nowMs: number): number {
   return ms === null ? Number.POSITIVE_INFINITY : (nowMs - ms) / MIN;
 }
 
+/** One row per source with its stored articles, the new ones in 24 hours and the foreign ones still untranslated. */
+export async function sourceStats(env: Env): Promise<SourceStat[]> {
+  const res = await env.DB.prepare(
+    `SELECT s.id AS id, s.name AS name, s.is_active AS active, COUNT(a.id) AS total,
+            COALESCE(SUM(a.created_at >= datetime('now', '-24 hours')), 0) AS new24h,
+            COALESCE(SUM(a.lang IN ('en', 'ru') AND a.title_original IS NULL), 0) AS untranslated
+     FROM sources s LEFT JOIN articles a ON a.source_id = s.id
+     GROUP BY s.id ORDER BY total DESC, s.name`
+  ).all<{ id: string; name: string; active: number; total: number; new24h: number; untranslated: number }>();
+  return (res.results || []).map((r) => ({ ...r, active: !!r.active }));
+}
+
 export async function loadReportData(env: Env, nowMs: number): Promise<ReportData> {
   const day = pacificDay(nowMs);
-  const [per, totals, gemini, removed, fresh] = await Promise.all([
-    env.DB.prepare(
-      `SELECT s.name AS name, COUNT(a.id) AS n
-       FROM sources s LEFT JOIN articles a ON a.source_id = s.id AND a.created_at >= datetime('now', '-24 hours')
-       WHERE s.is_active = 1 GROUP BY s.id ORDER BY n DESC, s.name`
-    ).all<{ name: string; n: number }>(),
+  const [stats, totals, gemini, removed, fresh] = await Promise.all([
+    sourceStats(env),
     env.DB.prepare(
       `SELECT
          (SELECT COUNT(*) FROM articles) AS total,
@@ -175,27 +235,63 @@ export async function loadReportData(env: Env, nowMs: number): Promise<ReportDat
     ).first<{ total: number; newest: string | null; last24h: number; foreign24h: number; translated24h: number; backlog: number }>(),
     env.DB.prepare('SELECT COALESCE(SUM(calls), 0) AS calls, COALESCE(MAX(exhausted), 0) AS ex FROM gemini_usage WHERE day = ?')
       .bind(day).first<{ calls: number; ex: number }>().catch(() => null),
-    env.DB.prepare(
-      `SELECT COALESCE(SUM(action = 'hidden'), 0) AS hidden, COALESCE(SUM(action = 'deleted'), 0) AS deleted FROM removed_articles`
-    ).first<{ hidden: number; deleted: number }>().catch(() => null),
+    removedCounts(env),
     sourceFreshness(env),
   ]);
   return {
     nowMs,
     total: totals?.total ?? 0,
     newest: totals?.newest ?? null,
-    perSource: per.results || [],
+    perSource: stats.filter((s) => s.active).map((s) => ({ name: s.name, n: s.new24h })).sort((x, y) => y.n - x.n),
     last24h: totals?.last24h ?? 0,
     foreign24h: totals?.foreign24h ?? 0,
     foreignTranslated24h: totals?.translated24h ?? 0,
     untranslatedBacklog: totals?.backlog ?? 0,
+    untranslatedBySource: stats.filter((s) => s.untranslated > 0).map((s) => ({ name: s.name, n: s.untranslated }))
+      .sort((x, y) => y.n - x.n),
     geminiDay: day,
     geminiCalls: gemini?.calls ?? 0,
     geminiExhausted: !!gemini?.ex,
-    hidden: removed?.hidden ?? 0,
-    deleted: removed?.deleted ?? 0,
+    hidden: removed.hidden,
+    deleted: removed.deleted,
+    retentionDays: retentionDays(env),
     silentSources: fresh.filter((s) => silentMinutes(s.newest, nowMs) > SOURCE_SILENCE_MINUTES).map((s) => s.name),
   };
+}
+
+async function removedCounts(env: Env): Promise<{ hidden: number; deleted: number }> {
+  const r = await env.DB.prepare(
+    `SELECT COALESCE(SUM(action = 'hidden'), 0) AS hidden, COALESCE(SUM(action = 'deleted'), 0) AS deleted FROM removed_articles`
+  ).first<{ hidden: number; deleted: number }>().catch(() => null);
+  return { hidden: r?.hidden ?? 0, deleted: r?.deleted ?? 0 };
+}
+
+export async function loadStatus(env: Env, nowMs = Date.now()): Promise<StatusData> {
+  const [sources, totals, removed] = await Promise.all([
+    sourceStats(env),
+    env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM articles) AS total,
+              (SELECT COUNT(*) FROM articles WHERE created_at >= datetime('now', '-1 hours')) AS last1h,
+              (SELECT MAX(created_at) FROM articles) AS newest,
+              (SELECT COUNT(*) FROM articles WHERE lang IN ('en', 'ru') AND title_original IS NULL) AS untranslated`
+    ).first<{ total: number; last1h: number; newest: string | null; untranslated: number }>(),
+    removedCounts(env),
+  ]);
+  return {
+    nowMs,
+    total: totals?.total ?? 0,
+    last1h: totals?.last1h ?? 0,
+    newest: totals?.newest ?? null,
+    sources,
+    untranslated: totals?.untranslated ?? 0,
+    hidden: removed.hidden,
+    deleted: removed.deleted,
+    retentionDays: retentionDays(env),
+  };
+}
+
+export async function buildStatusText(env: Env, nowMs = Date.now()): Promise<string> {
+  return formatStatus(await loadStatus(env, nowMs));
 }
 
 export async function buildReportText(env: Env, nowMs = Date.now()): Promise<string> {
@@ -251,6 +347,15 @@ function stallText(silence: number | null, allowed: number): string {
 export async function runHealthCheck(env: Env, nowMs = Date.now(), apply = true): Promise<HealthResult> {
   const hour = vnHour(nowMs);
   const allowed = allowedSilenceMinutes(hour);
+  // Until migration 0008 is applied the state table does not exist: say so instead of failing every 15 minutes.
+  try {
+    await env.DB.prepare('SELECT 1 FROM monitor_state LIMIT 1').first();
+  } catch {
+    return {
+      stalled: false, silenceMinutes: null, allowedMinutes: allowed, silentSources: [], messages: [], sent: null,
+      reason: 'thiếu bảng monitor_state: chạy migration 0008_monitor_state.sql',
+    };
+  }
   const fresh = await sourceFreshness(env);
   const newestAll = fresh.reduce<string | null>((m, s) => (s.newest && (!m || s.newest > m) ? s.newest : m), null);
   const silence = newestAll === null ? null : silentMinutes(newestAll, nowMs);
@@ -313,6 +418,7 @@ export async function runMorningReport(env: Env, nowMs = Date.now()): Promise<{ 
 /** One-line summary for the /health command (no message sent, no state written). */
 export async function healthSummary(env: Env, nowMs = Date.now()): Promise<string> {
   const h = await runHealthCheck(env, nowMs, false);
+  if (h.reason) return `Giám sát chưa sẵn sàng: ${h.reason}`;
   const age = h.silenceMinutes === null ? 'chưa có bài' : `${formatAge(h.silenceMinutes)} trước`;
   const lines = [
     h.stalled ? 'NGỪNG NẠP BÀI' : 'Đang nạp bài bình thường',

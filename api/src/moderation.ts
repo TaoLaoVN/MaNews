@@ -215,25 +215,3 @@ export async function moderateArticle(env: Env, id: string, action: ModerationAc
   ]);
   return { ok: true, message: 'Đã xóa hẳn bài', article: { ...a, status: 'deleted' } };
 }
-
-export interface SystemStatus {
-  total: number;
-  last_hour: number;
-  newest: string | null;
-  hidden: number;
-  deleted: number;
-  untranslated: number;
-}
-
-export async function systemStatus(env: Env): Promise<SystemStatus> {
-  const r = await env.DB.prepare(
-    `SELECT
-       (SELECT COUNT(*) FROM articles) AS total,
-       (SELECT COUNT(*) FROM articles WHERE created_at >= datetime('now', '-1 hours')) AS last_hour,
-       (SELECT MAX(created_at) FROM articles) AS newest,
-       (SELECT COUNT(*) FROM removed_articles WHERE action = 'hidden') AS hidden,
-       (SELECT COUNT(*) FROM removed_articles WHERE action = 'deleted') AS deleted,
-       (SELECT COUNT(*) FROM articles WHERE lang IN ('en', 'ru') AND title_original IS NULL) AS untranslated`
-  ).first<SystemStatus>();
-  return r ?? { total: 0, last_hour: 0, newest: null, hidden: 0, deleted: 0, untranslated: 0 };
-}

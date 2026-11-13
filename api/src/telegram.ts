@@ -14,9 +14,8 @@ import {
   getArticleBrief,
   isValidArticleId,
   moderateArticle,
-  systemStatus,
 } from './moderation.ts';
-import { buildReportText, healthSummary } from './monitor.ts';
+import { buildReportText, buildStatusText, healthSummary } from './monitor.ts';
 
 export interface TelegramUpdate {
   message?: {
@@ -42,7 +41,7 @@ export const HELP_TEXT = [
   '/hide <id> [id...] : ẩn bài (khôi phục được bằng /unhide)',
   '/unhide <id> [id...] : bỏ ẩn',
   '/delete <id> [id...] : xóa hẳn (KHÔNG khôi phục được)',
-  '/status : tình trạng dữ liệu',
+  '/status : tình trạng dữ liệu: số bài theo từng nguồn, bài chưa dịch theo nguồn, giờ nạp gần nhất (giờ VN)',
   '/report : báo cáo sáng ngay bây giờ',
   '/health : hệ thống có đang nạp bài không',
   '',
@@ -130,17 +129,8 @@ async function answer(update: TelegramUpdate, env: Env): Promise<string | null> 
     case 'delete':
       return runModeration(env, 'delete', args);
 
-    case 'status': {
-      const s = await systemStatus(env);
-      return [
-        'Tình trạng dữ liệu:',
-        `Tổng số bài: ${s.total}`,
-        `Bài mới trong 1 giờ qua: ${s.last_hour}`,
-        `Bài nạp gần nhất (UTC): ${s.newest ?? 'chưa có'}`,
-        `Bài chưa dịch (ngoại ngữ): ${s.untranslated}`,
-        `Đang ẩn: ${s.hidden} · Đã xóa (7 ngày): ${s.deleted}`,
-      ].join('\n');
-    }
+    case 'status':
+      return buildStatusText(env);
 
     case 'report':
       return buildReportText(env);

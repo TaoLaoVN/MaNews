@@ -12,7 +12,7 @@ Bot này cho bạn (admin) ẩn hoặc xóa bài ngay từ Telegram. Bạn gõ l
 | `/hide <id>` | **Ẩn** bài (khôi phục được) |
 | `/unhide <id>` | Bỏ ẩn |
 | `/delete <id>` | **Xóa hẳn** bài (không khôi phục được) |
-| `/status` | Số bài, bài mới trong 1 giờ, số bài chưa dịch, số bài đang ẩn |
+| `/status` | Tổng số bài và **số bài theo từng nguồn** (kèm số bài mới 24 giờ, nguồn đã tắt có ghi chú), **bài chưa dịch theo từng nguồn**, giờ nạp bài gần nhất (**giờ Việt Nam**), số bài đang ẩn và đã xóa |
 | `/report` | Báo cáo sáng ngay bây giờ (bài mới theo nguồn, hàng chờ dịch, quota Gemini, bài đang ẩn) |
 | `/health` | Hệ thống có đang nạp bài không, bài mới nhất cách đây bao lâu |
 
@@ -148,7 +148,7 @@ Remove-Item Env:TG_TOKEN, Env:TG_SECRET, Env:TG_CHAT_ID
 Trong Telegram, nhắn cho bot:
 
 1. `/help` → bot trả danh sách lệnh. Nếu không trả lời, xem phần "Sự cố" bên dưới.
-2. `/status` → thấy số bài.
+2. `/status` → thấy số bài theo từng nguồn, bài chưa dịch theo nguồn và giờ nạp gần nhất theo giờ Việt Nam.
 3. `/find` kèm một từ có trong tiêu đề bài gần đây, ví dụ `/find giá vàng` → bot liệt kê bài kèm **id** (dạng `a_0123abcd4567`). Hoặc dán thẳng link của một bài báo: `/find https://...`.
 4. Thử ẩn rồi bỏ ẩn một bài: `/hide <id>` rồi `/unhide <id>`. Bài biến mất khỏi app sau tối đa vài phút (cache 5 phút của API) và hiện lại khi bỏ ẩn.
 
@@ -160,14 +160,14 @@ Trong Telegram, nhắn cho bot:
 | :--- | :--- | :--- |
 | Dữ liệu | Giữ trong D1, chỉ bị chặn hiển thị | Xóa bài và highlight |
 | Khôi phục | Được, bằng `/unhide` | Không |
-| Crawler nạp lại | Không (bài vẫn "đã có") | Không (URL được ghi nhớ 7 ngày) |
+| Crawler nạp lại | Không (bài vẫn "đã có") | Không (URL được ghi nhớ 3 ngày, bằng thời gian giữ bài) |
 | Trong app của người dùng | Xóa khỏi bộ nhớ máy ở lần làm mới feed tiếp theo | Giống ẩn |
 | Dùng khi | Nghi ngờ, chờ xem xét, báo yêu cầu gỡ tạm | Báo chủ bài yêu cầu gỡ, nội dung sai nghiêm trọng |
 
 Lưu ý:
 * Nếu bài bị ẩn hoặc xóa là **bài đại diện của một cụm** (nhiều báo cùng đưa một tin), các bài còn lại trong cụm sẽ tự hiện riêng thay vì biến mất theo.
-* Bài đã được người dùng **lưu (bookmark)** vẫn bị xóa nội dung khỏi máy họ, vì app xóa theo danh sách bài bị gỡ. Danh sách đó giữ 7 ngày.
-* Bản ghi "đã ẩn/đã xóa" tự dọn sau 7 ngày. Bài mới hơn 3 ngày tự bị xóa theo chính sách giữ bài 3 ngày.
+* Bài đã được người dùng **lưu (bookmark)** vẫn bị xóa nội dung khỏi máy họ, vì app xóa theo danh sách bài bị gỡ. Danh sách đó giữ 3 ngày, bằng thời gian giữ bài.
+* Bản ghi "đã ẩn/đã xóa" tự dọn sau **3 ngày** (đúng bằng `RETENTION_DAYS`): crawler chỉ nạp bài đăng trong 3 ngày gần nhất nên sau thời gian đó bài không thể quay lại. Bài cũ hơn 3 ngày tự bị xóa theo chính sách giữ bài.
 
 ## Sự cố thường gặp
 

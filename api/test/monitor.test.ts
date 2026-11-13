@@ -5,6 +5,7 @@ import {
   decideAlert,
   formatAge,
   formatReport,
+  formatStatus,
   formatVnTime,
   pacificDay,
   parseSqliteUtc,
@@ -72,11 +73,13 @@ const report: ReportData = {
   foreign24h: 40,
   foreignTranslated24h: 12,
   untranslatedBacklog: 780,
+  untranslatedBySource: [{ name: 'Lenta.ru', n: 600 }, { name: 'BBC News', n: 180 }],
   geminiDay: '2026-11-12',
   geminiCalls: 80,
   geminiExhausted: true,
   hidden: 2,
   deleted: 1,
+  retentionDays: 3,
   silentSources: ['Lenta.ru'],
 };
 
@@ -89,7 +92,8 @@ test('the morning report carries the numbers the admin needs', () => {
   assert.match(t, /đã dịch: 12/);
   assert.match(t, /Hàng chờ dịch .*: 780/);
   assert.match(t, /Gemini hôm nay \(2026-11-12\): 80 yêu cầu, ĐÃ HẾT QUOTA/);
-  assert.match(t, /Đang ẩn: 2 · Đã xóa \(7 ngày\): 1/);
+  assert.match(t, /Chưa dịch theo nguồn: Lenta\.ru 600 · BBC News 180/);
+  assert.match(t, /Đang ẩn: 2 · Đã xóa \(3 ngày\): 1/);
   assert.match(t, /Nguồn im lặng hơn 12 giờ: Lenta\.ru/);
 });
 
@@ -100,4 +104,39 @@ test('the report stays tidy when nothing is wrong or nothing exists yet', () => 
   const empty = formatReport({ ...report, newest: null, perSource: [], silentSources: [] });
   assert.match(empty, /chưa có bài/);
   assert.match(empty, /chưa có nguồn nào/);
+});
+
+test('the status shows every source, untranslated per source, and Vietnam time', () => {
+  const t = formatStatus({
+    nowMs: Date.parse('2026-11-13T06:31:00Z'),
+    total: 3986,
+    last1h: 54,
+    newest: '2026-11-13 06:01:00',
+    sources: [
+      { id: 'vnexpress', name: 'VnExpress', active: true, total: 612, new24h: 98, untranslated: 0 },
+      { id: 'lenta', name: 'Lenta.ru', active: true, total: 500, new24h: 40, untranslated: 410 },
+      { id: 'bbc', name: 'BBC News', active: true, total: 120, new24h: 12, untranslated: 30 },
+      { id: 'meduza', name: 'Meduza', active: false, total: 9, new24h: 0, untranslated: 0 },
+    ],
+    untranslated: 440,
+    hidden: 0,
+    deleted: 0,
+    retentionDays: 3,
+  });
+  assert.match(t, /Tình trạng dữ liệu, 13\/11\/2026 13:31 \(giờ VN\)/);
+  assert.match(t, /Tổng số bài: 3986 · Bài mới trong 1 giờ qua: 54/);
+  assert.match(t, /Bài nạp gần nhất: 13\/11\/2026 13:01 \(giờ VN\), cách đây 30 phút/); // 06:01 UTC is 13:01 in Vietnam
+  assert.match(t, /^VnExpress: 612 \(98\)$/m);
+  assert.match(t, /^Meduza \(đã tắt\): 9 \(0\)$/m);
+  assert.match(t, /Bài ngoại ngữ chưa dịch: 440\nLenta\.ru: 410\nBBC News: 30/); // biggest backlog first, sources without backlog left out
+  assert.doesNotMatch(t, /^VnExpress: 0$/m);
+  assert.match(t, /Đang ẩn: 0 · Đã xóa \(3 ngày\): 0/);
+});
+
+test('the status copes with an empty database', () => {
+  const t = formatStatus({ nowMs: Date.parse('2026-11-13T06:31:00Z'), total: 0, last1h: 0, newest: null, sources: [],
+    untranslated: 0, hidden: 0, deleted: 0, retentionDays: 3 });
+  assert.match(t, /Bài nạp gần nhất: chưa có bài/);
+  assert.match(t, /\(chưa có nguồn nào\)/);
+  assert.match(t, /Không có bài nào đang chờ dịch/);
 });
