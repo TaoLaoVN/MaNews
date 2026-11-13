@@ -61,9 +61,14 @@ class NewsRepository(
         return ids.mapNotNull { byId[it] }
     }
 
+    /**
+     * Loads the first page of the feed into the local cache.
+     * [protectedIds] (the saved articles) are never pruned for age, so a saved article stays readable.
+     */
     suspend fun refreshFeed(
         category: String? = null,
-        scope: NewsScope = NewsScope.ALL
+        scope: NewsScope = NewsScope.ALL,
+        protectedIds: Collection<String> = emptyList()
     ): Result<Pair<String?, Boolean>> {
         return try {
             val catParam = if (category.isNullOrBlank() || category == "all") null else category
@@ -74,10 +79,16 @@ class NewsRepository(
                 dao.deleteArticlesByInactiveSources(response.activeSources)
             }
 
+            // 1b. Articles the admin hid or deleted (takedown): drop them from this device too, saved or not.
+            response.removedIds?.takeIf { it.isNotEmpty() }?.let { removeArticles(it) }
+
             // 2. Save new articles to cache. REPLACE means an article that now carries a Gemini
             //    translation (titleOriginal set) overwrites the untranslated English copy.
             val entities = response.articles.map { it.toEntity() }
             dao.insertArticles(entities)
+
+            // 2b. The server keeps articles for RETENTION_DAYS only: do not let the local feed grow without bound.
+            runCatching { pruneExpired(protectedIds) }
 
             // 3. Housekeeping: on-device translations are only a stopgap, don't keep them forever
             runCatching {
@@ -107,6 +118,24 @@ class NewsRepository(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /** Deletes articles (and their highlights) from the local cache. */
+    suspend fun removeArticles(ids: Collection<String>) {
+        ids.distinct().chunked(500).forEach { chunk ->
+            dao.deleteHighlightsByArticleIds(chunk)
+            dao.deleteArticlesByIds(chunk)
+        }
+    }
+
+    /** Deletes cached articles older than the server's retention, except [protectedIds] (saved articles). */
+    suspend fun pruneExpired(protectedIds: Collection<String>) {
+        val format = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+        val cutoff = format.format(java.util.Date(System.currentTimeMillis() - TimeUnit.DAYS.toMillis(RETENTION_DAYS)))
+        val keep = protectedIds.toSet()
+        removeArticles(dao.getArticleIdsPublishedBefore(cutoff).filter { it !in keep })
     }
 
     /** Whatever is already in the local DB (the feed row at least), for showing instantly while the detail loads. */
@@ -258,6 +287,9 @@ class NewsRepository(
     }
 
 }
+
+/** Must match the server's RETENTION_DAYS (Worker wrangler.jsonc, crawler config.py). */
+private const val RETENTION_DAYS = 3L
 
 /** How long a cached article's related lists are trusted before the detail endpoint is asked again. */
 private val RELATED_TTL_MS = TimeUnit.MINUTES.toMillis(15)

@@ -6,7 +6,9 @@ data class FeedResponse(
     @SerializedName("articles") val articles: List<ArticleDto> = emptyList(),
     @SerializedName("next_cursor") val nextCursor: String? = null,
     @SerializedName("has_more") val hasMore: Boolean = false,
-    @SerializedName("active_sources") val activeSources: List<String> = emptyList()
+    @SerializedName("active_sources") val activeSources: List<String> = emptyList(),
+    // Nullable: older servers do not send it (Gson ignores Kotlin defaults). Ids hidden/deleted by the admin.
+    @SerializedName("removed_ids") val removedIds: List<String>? = null
 )
 
 data class ArticleDto(

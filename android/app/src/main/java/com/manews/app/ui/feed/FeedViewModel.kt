@@ -139,7 +139,11 @@ class FeedViewModel(
     fun refresh() {
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true, errorMessage = null) }
-            val result = repository.refreshFeed(_uiState.value.selectedCategory, _uiState.value.selectedScope)
+            val result = repository.refreshFeed(
+                _uiState.value.selectedCategory,
+                _uiState.value.selectedScope,
+                protectedIds = preferences.bookmarkIds.value
+            )
             result.onSuccess { (nextCursor, hasMore) ->
                 _uiState.update {
                     it.copy(

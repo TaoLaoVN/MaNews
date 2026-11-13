@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
@@ -232,6 +233,31 @@ fun AboutScreen(
                 content = "Nếu tòa soạn hoặc tác giả muốn gỡ nội dung khỏi MaNews, vui lòng gửi email cho chúng tôi tại $contactEmail.\n\n" +
                         "Chúng tôi cam kết xử lý yêu cầu trong vòng 24 giờ. Nội dung liên quan sẽ được gỡ hoàn toàn khỏi ứng dụng."
             )
+
+            // Automatic and AI-made content
+            ExpandableCard(icon = Icons.Default.AutoAwesome, title = "Nội dung tự động và AI") {
+                Column {
+                    Text(
+                        text = "Tin trong nước: các ý chính và câu nổi bật được chọn tự động từ bài gốc bằng thuật toán, " +
+                            "giữ nguyên văn câu của báo, không dùng AI viết lại.",
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Tin quốc tế: bản dịch tiếng Việt do mô hình AI thực hiện và có thể có sai sót. " +
+                            "Câu gốc luôn có thể xem bằng cách chuyển ngôn ngữ, và nút \"Đọc bài gốc\" dẫn tới bài đầy đủ trên trang của báo.",
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Mọi bài đều ghi rõ tên báo và có liên kết về bài gốc. Bản quyền thuộc về các báo.",
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
 
             // Privacy Policy
             ExpandableCard(icon = Icons.Default.Policy, title = "Chính sách quyền riêng tư") {

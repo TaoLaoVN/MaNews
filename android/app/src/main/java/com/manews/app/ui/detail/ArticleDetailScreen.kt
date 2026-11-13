@@ -256,6 +256,17 @@ fun ArticleDetailScreen(
                     }
                 }
 
+                // The Vietnamese text of a foreign article was produced by an AI model: say so
+                if (article.hasGeminiTranslation() && langMode != ArticleLangMode.EN) {
+                    item {
+                        Text(
+                            text = "Bản dịch tiếng Việt do AI thực hiện, có thể có sai sót. Hãy xem bài gốc để đối chiếu.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
+
                 // Banner image
                 if (!article.thumbnail.isNullOrBlank()) {
                     item {

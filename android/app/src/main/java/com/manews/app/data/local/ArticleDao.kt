@@ -69,6 +69,15 @@ interface ArticleDao {
     @Query("DELETE FROM articles WHERE cachedAt < :thresholdMillis")
     suspend fun deleteOldArticles(thresholdMillis: Long)
 
+    @Query("SELECT id FROM articles WHERE publishedAt < :cutoffIso")
+    suspend fun getArticleIdsPublishedBefore(cutoffIso: String): List<String>
+
+    @Query("DELETE FROM articles WHERE id IN (:ids)")
+    suspend fun deleteArticlesByIds(ids: List<String>)
+
+    @Query("DELETE FROM highlights WHERE articleId IN (:ids)")
+    suspend fun deleteHighlightsByArticleIds(ids: List<String>)
+
     @Query("DELETE FROM articles")
     suspend fun clearAll()
 }
