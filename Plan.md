@@ -145,10 +145,12 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
   * Gemini hiện chỉ có 1 khóa; nếu dùng 2 khóa từ 2 tài khoản thì chấp nhận rủi ro điều khoản của Google (đây là quyết định của chủ dự án).
 * **Điều kiện xong:** một lượt chạy thật có cả hai bên dịch bài, log ghi số yêu cầu của từng bên, không bài nào bị bỏ sót.
 
-### H6. Bot Telegram cho admin — **Lệnh quản trị bài: xong code, chờ bạn cài bot; báo cáo tự động: chưa làm**
+### H6. Bot Telegram cho admin — **Lệnh quản trị bài: đã chạy thật (13/11/2026); báo cáo tự động: chưa làm**
 * **Mục tiêu:** theo dõi và quản trị từ xa qua Telegram, không cần SSH.
 * **Đã làm (13/11/2026): lệnh quản trị bài** (xem H13): `/find`, `/article`, `/hide`, `/unhide`, `/delete`, `/status`, `/help`. Worker nhận webhook tại `/telegram/webhook`, **không giữ token bot** (trả lời bằng chính phản hồi webhook), chỉ nghe đúng một chat ID và đúng chuỗi bí mật. Hướng dẫn cài từng bước: `docs/huong-dan-telegram-bot.md`.
-* **Chờ bạn:** làm theo hướng dẫn (tạo bot, lấy chat ID, cất 2 secret, đăng ký webhook), và chạy migration 0007 cùng `wrangler deploy` nếu chưa có.
+* **Đã chạy thật:** bot `@MaApp_News_bot` trả lời lệnh của admin. Migration 0007 và Worker đã deploy. Cài bằng script `api/scripts/fix-telegram-webhook.ps1` (token được ẩn khi nhập).
+* **Bài học khi cài:** (1) webhook đăng ký thiếu `secret_token` thì Worker trả 401; (2) chuỗi bí mật cất qua pipe PowerShell bị dính ký tự xuống dòng nên so khớp trượt, Worker nay bỏ khoảng trắng thừa khi so sánh (có test). Chẩn đoán bằng `wrangler tail`.
+* **Việc còn nợ:** token bot đã hiện ra màn hình khi cài, cần thu hồi bằng `/revoke` ở BotFather rồi chạy lại script.
 * **Chưa làm (tầng 1 và 2, cần Worker gửi tin chủ động nên lúc đó mới phải cất token vào Worker):**
   1. **Báo cáo tự động:** bảng `crawl_runs` trong D1 (số bài mới theo nguồn, số lỗi, số phút, quota còn lại), tóm tắt buổi sáng (ví dụ 7h) và cảnh báo ngay khi có sự cố.
   2. **Giám sát độc lập:** Cron Trigger của Worker kiểm tra "đã X giờ không có ingest" rồi báo Telegram, vì nếu VPS hoặc crawler hỏng thì không tự báo được.
@@ -312,3 +314,4 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 | 13/11/2026 | Thêm lệnh ẩn/xóa bài theo id (ẩn khôi phục được, xóa hẳn kèm bia mộ để crawler không nạp lại), tích hợp vào backend và bot Telegram |
 | 13/11/2026 | App tự dọn cache theo tuổi bài (3 ngày, trừ bài đã lưu) và đồng bộ danh sách bài bị gỡ |
 | 13/11/2026 | Đã đọc điều khoản 9 nguồn; ngoại ngữ cấm hoặc cần phép, trong nước cần văn bản đồng ý; chờ chủ dự án quyết định |
+| 13/11/2026 | Bot Telegram quản trị bài đã hoạt động trên môi trường thật |

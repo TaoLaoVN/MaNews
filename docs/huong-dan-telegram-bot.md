@@ -21,6 +21,14 @@ Một lệnh nhận tối đa 10 id, cách nhau bằng dấu cách (ví dụ `/h
 
 Thời gian làm khoảng 15 phút. Tất cả lệnh chạy trong **PowerShell**, thư mục `D:\MaNews\api`.
 
+> **Cách nhanh (khuyến nghị):** sau khi tạo bot ở bước 1 và nhắn `/start` cho bot, chạy **một lệnh** thay cho các bước 2, 3, 4c, 4d và 5. Script tự tạo chuỗi bí mật, cất vào Worker, tìm chat ID của bạn (hỏi xác nhận), và đăng ký webhook kèm chuỗi bí mật. Token bạn gõ khi được hỏi sẽ bị ẩn:
+>
+> ```powershell
+> powershell -NoProfile -ExecutionPolicy Bypass -File D:\MaNews\api\scripts\fix-telegram-webhook.ps1
+> ```
+>
+> Script chạy lại được nhiều lần (mỗi lần tạo chuỗi bí mật mới). Các bước thủ công bên dưới vẫn đúng, dùng khi bạn muốn tự làm từng bước.
+
 ---
 
 ## Bước 1. Tạo bot bằng BotFather
@@ -162,7 +170,7 @@ Lưu ý:
 
 | Hiện tượng | Nguyên nhân thường gặp | Cách xử lý |
 | :--- | :--- | :--- |
-| Bot không trả lời gì | Chat ID sai, hoặc chưa đặt `TELEGRAM_ADMIN_CHAT_ID` | Làm lại bước 4d, kiểm tra chat ID bằng `getUpdates` trước khi đăng ký webhook |
+| Bot không trả lời gì | Webhook đăng ký thiếu `secret_token` (Worker trả 401 vì không có header), hoặc chat ID sai, hoặc chưa đặt `TELEGRAM_ADMIN_CHAT_ID`. Cách chẩn đoán chắc nhất: `npx wrangler tail manews-api` rồi nhắn bot, xem mã trả về (401 là sai bí mật, 200 mà im lặng là sai chat ID) | Làm lại bước 4d, kiểm tra chat ID bằng `getUpdates` trước khi đăng ký webhook |
 | `getWebhookInfo` báo `401` hoặc `Wrong response` | Chuỗi bí mật ở Worker khác chuỗi dùng khi `setWebhook` | Làm lại bước 3, 4c và 5 **liền nhau trong cùng một cửa sổ PowerShell** |
 | `setWebhook` báo `bad webhook` | Địa chỉ Worker sai hoặc Worker chưa deploy | Làm lại bước 4b, mở thử `https://manews-api.mahung09-12.workers.dev/health` |
 | Lệnh báo "Có lỗi khi xử lý lệnh... no such table" | Chưa chạy migration | Làm lại bước 4a |
