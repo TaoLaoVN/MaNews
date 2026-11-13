@@ -64,7 +64,8 @@ INSERT OR IGNORE INTO categories (id, name, order_index) VALUES
     ('cong-nghe', 'Công nghệ', 4),
     ('the-thao', 'Thể thao', 5),
     ('giai-tri', 'Giải trí', 6),
-    ('suc-khoe', 'Sức khỏe', 7);
+    ('suc-khoe', 'Sức khỏe', 7),
+    ('chuyen-la', 'Chuyện lạ', 8);
 
 -- Seed MVP Sources
 INSERT OR IGNORE INTO sources (id, name, url, rss_url, lang, is_active) VALUES

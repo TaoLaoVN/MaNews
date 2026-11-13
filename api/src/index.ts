@@ -7,6 +7,7 @@ import {
   ArticleDTO,
   HighlightItem,
 } from './types';
+import { rankRelated, RelCandidate, RelatedArticle } from './related';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -719,6 +720,23 @@ export default {
           // Cluster column not migrated yet
         }
 
+        // "Bài liên quan": other recent stories on the same topic (title match), topped up from the same category.
+        let relatedArticles: RelatedArticle[] = [];
+        try {
+          const candRes = await env.DB.prepare(
+            `SELECT a.id, a.source_id, s.name AS source_name, a.title, a.thumbnail, a.published_at, a.lang,
+                    a.category_id
+             FROM articles a
+             JOIN sources s ON a.source_id = s.id
+             WHERE a.id != ? AND s.is_active = 1 AND a.takeaways != '[]' AND a.takeaways != ''
+               AND (a.cluster_id IS NULL OR (a.cluster_id = a.id AND a.cluster_id != ?))
+             ORDER BY a.published_at DESC LIMIT 120`
+          ).bind(artRes.id, cid).all<RelCandidate>();
+          relatedArticles = rankRelated(artRes.title, artRes.category, candRes.results || []);
+        } catch {
+          // Related stories are optional: never fail the article because of them
+        }
+
         let takeawaysList: string[] = [];
         try {
           takeawaysList = JSON.parse(artRes.takeaways);
@@ -741,6 +759,7 @@ export default {
           takeaways_original: parseStringList(artRes.takeaways_original),
           cluster_id: cid,
           related_sources: relatedSources,
+          related_articles: relatedArticles,
           highlights: (hRes.results || []).map((h) => ({
             text: h.text,
             text_original: h.text_original,

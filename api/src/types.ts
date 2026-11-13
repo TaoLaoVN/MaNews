@@ -44,6 +44,19 @@ export interface RelatedSourceDTO {
   published_at?: string;
 }
 
+export interface RelatedArticleDTO {
+  id: string;
+  source_id: string;
+  source_name: string;
+  title: string;
+  thumbnail: string | null;
+  published_at: string;
+  lang: string;
+  category: string;
+  /** "topic": shares words with the open article; "category": newest story of the same category. */
+  match: 'topic' | 'category';
+}
+
 export interface ArticleDTO {
   id: string;
   url: string;
@@ -59,6 +72,7 @@ export interface ArticleDTO {
   takeaways_original: string[];
   cluster_id?: string | null;
   related_sources?: RelatedSourceDTO[];
+  related_articles?: RelatedArticleDTO[];
   highlights?: HighlightItem[];
 }
 

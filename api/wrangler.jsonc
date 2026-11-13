@@ -14,5 +14,5 @@
     }
   ],
   "triggers": { "crons": ["17 20 * * *"] },
-  "vars": { "RETENTION_DAYS": "7" }
+  "vars": { "RETENTION_DAYS": "3" }
 }
