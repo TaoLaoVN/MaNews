@@ -45,19 +45,6 @@ MUSE_RPD = _env_int("MUSE_RPD", 300)                         # hard daily cap of
 MUSE_MAX_CALLS_PER_RUN = _env_int("MUSE_MAX_CALLS_PER_RUN", 20)
 MUSE_TIMEOUT = _env_int("MUSE_TIMEOUT", 120)                 # reasoning models can take a while
 MUSE_MAX_OUTPUT_TOKENS = _env_int("MUSE_MAX_OUTPUT_TOKENS", 8192)
-# MuseWeb (UNOFFICIAL): drives the muse.ai consumer chat with a saved browser session (see muse_web.py).
-# Off unless MUSE_WEB_STATE points to the storage_state file written by muse_login.py.
-MUSE_WEB_STATE = os.getenv("MUSE_WEB_STATE", "")
-MUSE_WEB_MAX_CALLS_PER_RUN = _env_int("MUSE_WEB_MAX_CALLS_PER_RUN", 20)  # chat messages per crawler run
-MUSE_WEB_MAX_CHARS = _env_int("MUSE_WEB_MAX_CHARS", 4000)    # chat messages are said to be capped near 5000 chars
-MUSE_WEB_TIMEOUT = _env_int("MUSE_WEB_TIMEOUT", 240)         # seconds to wait for one answer
-MUSE_WEB_PIPELINE = _env_int("MUSE_WEB_PIPELINE", 6)             # chat messages sent back to back per call
-MUSE_WEB_ARTICLES_PER_MESSAGE = _env_int("MUSE_WEB_ARTICLES_PER_MESSAGE", 3)
-# Measured: with the saved session, a normal (headed) Chrome window delivers chat messages, while headless
-# Chromium shows "Delivery not confirmed". So the default is headed; on a VPS run it under a virtual display
-# (xvfb-run). MUSE_WEB_CHANNEL=chrome uses the installed Google Chrome; empty uses Playwright's Chromium.
-MUSE_WEB_HEADLESS = (os.getenv("MUSE_WEB_HEADLESS") or "0") != "0"
-MUSE_WEB_CHANNEL = os.getenv("MUSE_WEB_CHANNEL", "chrome")
 TRANSLATE_MAX_ROUNDS = _env_int("TRANSLATE_MAX_ROUNDS", 5)   # pending-fetch rounds per run when Muse is on
 CRAWLER_RUNS_PER_DAY = 24  # matches the cron schedule; used to split the daily budget if the ledger is unavailable
 

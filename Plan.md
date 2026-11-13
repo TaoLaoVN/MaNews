@@ -220,7 +220,7 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * Đăng nhập, theo dõi hành vi, cá nhân hóa theo từng người dùng, trong bản phát hành đầu.
 * Tìm kiếm trong app.
 * Tự động lách hạn mức của nhà cung cấp AI bằng nhiều tài khoản (chỉ chấp nhận như quyết định có rủi ro đã ghi ở H5).
-* Dùng trợ lý tiêu dùng `muse.ai` thay cho API.
+* Dùng trợ lý tiêu dùng `muse.ai` thay cho API, kể cả điều khiển giao diện chat bằng trình duyệt. Đã thử (MuseWeb) và **loại bỏ hoàn toàn ngày 13/11/2026** vì không dùng được; không làm lại.
 * Đặt cron lại trên GitHub Actions, trừ khi VPS sự cố.
 
 ---
@@ -233,7 +233,6 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * Ngày 10/11/2026, `INGEST_KEY` đã in ra terminal và nằm trong lịch sử chat. Chủ dự án quyết định **tiếp tục dùng khóa này** (11/11/2026). Nếu sau này đổi khóa: đặt bằng `wrangler secret put INGEST_KEY` (không in ra) và sửa cùng giá trị trong `/etc/manews/crawler.env` trên VPS.
 * Cache Room trong app không tự xóa bài cũ (chỉ xóa bài của nguồn bị tắt), nên feed trên máy vẫn hiện bài quá 3 ngày và cache lớn dần. Cần dọn theo tuổi bài, bỏ qua bài đã lưu.
 * Gson bỏ qua giá trị mặc định của Kotlin: trường không có trong JSON sẽ thành `null`. Mọi trường mới của API phải khai báo nullable trong `ArticleDto` rồi dùng `.orEmpty()`, nếu không app có thể crash khi Worker cũ chưa trả trường đó.
-* Hai commit "MuseWeb" (11/11/2026) điều khiển giao diện chat `muse.ai` bằng Playwright với phiên đăng nhập đã lưu. Đây là giải pháp **không chính thức**, tắt mặc định: có rủi ro điều khoản và khóa tài khoản, hỏng khi giao diện đổi, cần chạy có giao diện (xvfb) trên VPS dùng chung. Không dùng làm nền tảng; ưu tiên API chính thức (H5).
 * Hàng chờ dịch quốc tế: ngày 13/11/2026 có khoảng 780 bài ngoại ngữ chưa dịch, Gemini dùng hết 80/80 yêu cầu của ngày. Cần giới hạn số bài ngoại ngữ nạp mỗi ngày và/hoặc thêm công suất dịch (H2, H5).
 
 ---
@@ -291,3 +290,4 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 | 13/11/2026 | Giữ bài 3 ngày thay vì 7 ngày |
 | 13/11/2026 | Làm chuyên mục "Chuyện lạ" từ 3 báo có feed riêng (VnExpress, VietnamNet, Thanh Niên), kèm lọc tiêu đề nhạy cảm |
 | 13/11/2026 | Phát triển "Bài liên quan" trong chi tiết bài (cùng chủ đề trên mọi chuyên mục, bù cùng chuyên mục) |
+| 13/11/2026 | Loại bỏ hoàn toàn MuseWeb (mã nguồn, cấu hình, phiên đăng nhập, gói cài trên VPS) vì không dùng được |
