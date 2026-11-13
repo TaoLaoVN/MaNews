@@ -2,11 +2,15 @@ package com.manews.app.data.repository
 
 import com.manews.app.data.api.ArticleDto
 import com.manews.app.data.api.HighlightDto
+import com.manews.app.data.api.RelatedArticleDto
+import com.manews.app.data.api.RelatedSourceDto
 import com.manews.app.data.api.MaNewsApiService
 import com.manews.app.data.local.ArticleDao
 import com.manews.app.data.local.ArticleEntity
 import com.manews.app.data.local.ArticleWithHighlights
 import com.manews.app.data.local.HighlightEntity
+import com.manews.app.data.local.RelatedArticleItem
+import com.manews.app.data.local.RelatedSourceItem
 import com.manews.app.data.local.TranslationDao
 import com.manews.app.data.local.TranslationEntity
 import com.manews.app.data.translate.OnDeviceTranslator
@@ -115,12 +119,12 @@ class NewsRepository(
         // have translated it since, and that version must replace the cached one.
         val awaitingGemini = cached != null && (cached.article.lang == "en" || cached.article.lang == "ru") && !cached.isFullyTranslated()
         if (cached != null && cached.highlights.isNotEmpty() && !awaitingGemini) {
-            return Result.success(cached)
+            return Result.success(refreshRelatedIfStale(id, cached))
         }
 
         return try {
             val dto = api.getArticleDetail(id)
-            val articleEntity = dto.toEntity()
+            val articleEntity = dto.toEntity(fromDetail = true)
             val highlightEntities = dto.highlights.mapIndexed { idx, h ->
                 h.toEntity(dto.id, idx)
             }
@@ -139,6 +143,28 @@ class NewsRepository(
         } catch (e: Exception) {
             // Offline / server error: keep showing what we have (even without highlights)
             if (cached != null) Result.success(cached) else Result.failure(e)
+        }
+    }
+
+    /**
+     * A cached article is complete, but its "related" lists come from the detail endpoint and go stale (new stories
+     * appear all day): refetch them when older than [RELATED_TTL_MS]. Any failure keeps the cached article as is.
+     */
+    private suspend fun refreshRelatedIfStale(id: String, cached: ArticleWithHighlights): ArticleWithHighlights {
+        val age = System.currentTimeMillis() - cached.article.relatedFetchedAt
+        if (age in 0 until RELATED_TTL_MS) return cached
+        return try {
+            val dto = api.getArticleDetail(id)
+            dao.updateRelated(
+                id = id,
+                clusterId = dto.clusterId,
+                relatedSources = dto.relatedSources.orEmpty().toItems(),
+                relatedArticles = dto.relatedArticles.orEmpty().toArticleItems(),
+                fetchedAt = System.currentTimeMillis()
+            )
+            dao.getArticleWithHighlights(id) ?: cached
+        } catch (e: Exception) {
+            cached
         }
     }
 
@@ -181,7 +207,7 @@ class NewsRepository(
         return true
     }
 
-    private fun ArticleDto.toEntity(): ArticleEntity {
+    private fun ArticleDto.toEntity(fromDetail: Boolean = false): ArticleEntity {
         return ArticleEntity(
             id = id,
             url = url,
@@ -195,7 +221,29 @@ class NewsRepository(
             thumbnail = thumbnail,
             publishedAt = publishedAt,
             takeaways = takeaways,
-            takeawaysOriginal = takeawaysOriginal.orEmpty()
+            takeawaysOriginal = takeawaysOriginal.orEmpty(),
+            clusterId = clusterId,
+            relatedSources = relatedSources.orEmpty().toItems(),
+            relatedArticles = relatedArticles.orEmpty().toArticleItems(),
+            relatedFetchedAt = if (fromDetail) System.currentTimeMillis() else 0L
+        )
+    }
+
+    private fun List<RelatedSourceDto>.toItems(): List<RelatedSourceItem> = map {
+        RelatedSourceItem(id = it.id, sourceId = it.sourceId, sourceName = it.sourceName, title = it.title, url = it.url)
+    }
+
+    private fun List<RelatedArticleDto>.toArticleItems(): List<RelatedArticleItem> = map {
+        RelatedArticleItem(
+            id = it.id,
+            sourceId = it.sourceId,
+            sourceName = it.sourceName,
+            title = it.title,
+            thumbnail = it.thumbnail,
+            publishedAt = it.publishedAt.orEmpty(),
+            lang = it.lang ?: "vi",
+            category = it.category.orEmpty(),
+            match = it.match ?: "topic"
         )
     }
 
@@ -210,6 +258,9 @@ class NewsRepository(
     }
 
 }
+
+/** How long a cached article's related lists are trusted before the detail endpoint is asked again. */
+private val RELATED_TTL_MS = TimeUnit.MINUTES.toMillis(15)
 
 private fun sha256(text: String): String =
     MessageDigest.getInstance("SHA-256")

@@ -23,7 +23,33 @@ data class ArticleDto(
     @SerializedName("published_at") val publishedAt: String,
     @SerializedName("takeaways") val takeaways: List<String> = emptyList(),
     @SerializedName("takeaways_original") val takeawaysOriginal: List<String>? = null,
+    @SerializedName("cluster_id") val clusterId: String? = null,
+    @SerializedName("related_sources") val relatedSources: List<RelatedSourceDto>? = null,
+    // Nullable on purpose: Gson ignores Kotlin defaults, and the feed endpoint does not send this field
+    @SerializedName("related_articles") val relatedArticles: List<RelatedArticleDto>? = null,
     @SerializedName("highlights") val highlights: List<HighlightDto> = emptyList()
+)
+
+data class RelatedSourceDto(
+    @SerializedName("id") val id: String,
+    @SerializedName("source_id") val sourceId: String,
+    @SerializedName("source_name") val sourceName: String,
+    @SerializedName("title") val title: String,
+    @SerializedName("url") val url: String,
+    @SerializedName("published_at") val publishedAt: String? = null
+)
+
+data class RelatedArticleDto(
+    @SerializedName("id") val id: String,
+    @SerializedName("source_id") val sourceId: String,
+    @SerializedName("source_name") val sourceName: String,
+    @SerializedName("title") val title: String,
+    @SerializedName("thumbnail") val thumbnail: String? = null,
+    @SerializedName("published_at") val publishedAt: String? = null,
+    @SerializedName("lang") val lang: String? = null,
+    @SerializedName("category") val category: String? = null,
+    /** "topic" = same topic as the open article; "category" = recent story of the same category. */
+    @SerializedName("match") val match: String? = null
 )
 
 data class HighlightDto(

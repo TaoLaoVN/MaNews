@@ -55,7 +55,8 @@ class FeedViewModel(
         CategoryItem("cong-nghe", "Công nghệ"),
         CategoryItem("the-thao", "Thể thao"),
         CategoryItem("giai-tri", "Giải trí"),
-        CategoryItem("suc-khoe", "Sức khỏe")
+        CategoryItem("suc-khoe", "Sức khỏe"),
+        CategoryItem("chuyen-la", "Chuyện lạ")
     )
 
     fun observeCategoryArticles(categoryId: String): kotlinx.coroutines.flow.Flow<List<ArticleEntity>> {

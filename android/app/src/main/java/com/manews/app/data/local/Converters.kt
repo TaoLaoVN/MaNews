@@ -18,4 +18,28 @@ class Converters {
         val listType = object : TypeToken<List<String>>() {}.type
         return gson.fromJson(value, listType)
     }
+
+    @TypeConverter
+    fun fromRelatedSourceList(value: List<RelatedSourceItem>?): String {
+        return gson.toJson(value ?: emptyList<RelatedSourceItem>())
+    }
+
+    @TypeConverter
+    fun toRelatedSourceList(value: String?): List<RelatedSourceItem> {
+        if (value.isNullOrEmpty()) return emptyList()
+        val listType = object : TypeToken<List<RelatedSourceItem>>() {}.type
+        return gson.fromJson(value, listType)
+    }
+
+    @TypeConverter
+    fun fromRelatedArticleList(value: List<RelatedArticleItem>?): String {
+        return gson.toJson(value ?: emptyList<RelatedArticleItem>())
+    }
+
+    @TypeConverter
+    fun toRelatedArticleList(value: String?): List<RelatedArticleItem> {
+        if (value.isNullOrEmpty()) return emptyList()
+        val listType = object : TypeToken<List<RelatedArticleItem>>() {}.type
+        return gson.fromJson(value, listType)
+    }
 }

@@ -29,7 +29,34 @@ data class ArticleEntity(
     val takeaways: List<String> = emptyList(),
     /** English originals of [takeaways] when they hold a Gemini Vietnamese translation (else empty). */
     val takeawaysOriginal: List<String> = emptyList(),
+    val clusterId: String? = null,
+    val relatedSources: List<RelatedSourceItem> = emptyList(),
+    val relatedArticles: List<RelatedArticleItem> = emptyList(),
+    /** Epoch millis when [relatedSources] / [relatedArticles] were last fetched from the detail endpoint (0 = never). */
+    val relatedFetchedAt: Long = 0,
     val cachedAt: Long = System.currentTimeMillis()
+)
+
+data class RelatedSourceItem(
+    val id: String,
+    val sourceId: String,
+    val sourceName: String,
+    val title: String,
+    val url: String
+)
+
+/** A story on the same topic (or, as a filler, the same category) shown under "Bài liên quan". */
+data class RelatedArticleItem(
+    val id: String,
+    val sourceId: String,
+    val sourceName: String,
+    val title: String,
+    val thumbnail: String?,
+    val publishedAt: String,
+    val lang: String,
+    val category: String,
+    /** "topic" or "category". */
+    val match: String
 )
 
 /**

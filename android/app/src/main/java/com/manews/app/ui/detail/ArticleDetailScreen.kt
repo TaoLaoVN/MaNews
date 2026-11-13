@@ -28,6 +28,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -55,7 +56,8 @@ fun ArticleDetailScreen(
     viewModel: ArticleDetailViewModel,
     preferences: UserPreferences,
     onBackClick: () -> Unit,
-    onOpenOriginal: (String) -> Unit
+    onOpenOriginal: (String) -> Unit,
+    onOpenArticle: (String) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val langMode by viewModel.langMode.collectAsState()
@@ -362,6 +364,74 @@ fun ArticleDetailScreen(
                     }
                 }
 
+                // Related sources section (Phương án B: Topic Clustering)
+                if (article.relatedSources.isNotEmpty()) {
+                    item {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "CÁC BÁO KHÁC CÙNG ĐƯA TIN (${article.relatedSources.size})",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = TextSecondary
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    items(
+                        items = article.relatedSources,
+                        key = { "src_" + it.id }
+                    ) { rel ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clickable { onOpenArticle(rel.id) },
+                            shape = RoundedCornerShape(8.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            )
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = rel.sourceName,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = rel.title,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // "Bài liên quan": other stories on the same topic, then newest of the same category
+                val topicRelated = article.relatedArticles.filter { it.match == "topic" }
+                val categoryRelated = article.relatedArticles.filter { it.match != "topic" }
+                if (topicRelated.isNotEmpty()) {
+                    item(key = "related_topic_header") { RelatedHeader("BÀI LIÊN QUAN") }
+                    items(items = topicRelated, key = { "topic_" + it.id }) { rel ->
+                        RelatedArticleRow(rel) { onOpenArticle(rel.id) }
+                    }
+                }
+                if (categoryRelated.isNotEmpty()) {
+                    item(key = "related_category_header") {
+                        RelatedHeader("CÙNG CHUYÊN MỤC · " + categoryLabel(article.category).uppercase())
+                    }
+                    items(items = categoryRelated, key = { "cat_" + it.id }) { rel ->
+                        RelatedArticleRow(rel) { onOpenArticle(rel.id) }
+                    }
+                }
+
                 // Space for bottom button
                 item {
                     Spacer(modifier = Modifier.height(40.dp))
@@ -439,3 +509,82 @@ fun HighlightCard(
 }
 
 private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+
+@Composable
+private fun RelatedHeader(text: String) {
+    Column {
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Bold,
+                color = TextSecondary
+            )
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun RelatedArticleRow(item: com.manews.app.data.local.RelatedArticleItem, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
+                    ) {
+                        Text(
+                            text = item.sourceName,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    val time = RelativeTimeFormatter.format(item.publishedAt)
+                    if (time.isNotEmpty()) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = time,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (!item.thumbnail.isNullOrBlank()) {
+                Spacer(modifier = Modifier.width(12.dp))
+                AsyncImage(
+                    model = item.thumbnail,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                )
+            }
+        }
+    }
+}

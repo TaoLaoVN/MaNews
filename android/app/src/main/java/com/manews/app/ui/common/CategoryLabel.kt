@@ -8,6 +8,7 @@ private val LABELS = mapOf(
     "the-thao" to "Thể thao",
     "giai-tri" to "Giải trí",
     "suc-khoe" to "Sức khỏe",
+    "chuyen-la" to "Chuyện lạ",
     "giao-duc" to "Giáo dục",
     "phap-luat" to "Pháp luật",
     "du-lich" to "Du lịch",

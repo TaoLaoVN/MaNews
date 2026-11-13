@@ -38,6 +38,18 @@ interface ArticleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHighlights(highlights: List<HighlightEntity>)
 
+    @Query(
+        "UPDATE articles SET clusterId = :clusterId, relatedSources = :relatedSources, " +
+            "relatedArticles = :relatedArticles, relatedFetchedAt = :fetchedAt WHERE id = :id"
+    )
+    suspend fun updateRelated(
+        id: String,
+        clusterId: String?,
+        relatedSources: List<RelatedSourceItem>,
+        relatedArticles: List<RelatedArticleItem>,
+        fetchedAt: Long
+    )
+
     @Query("DELETE FROM highlights WHERE articleId = :articleId")
     suspend fun deleteHighlightsByArticleId(articleId: String)
 

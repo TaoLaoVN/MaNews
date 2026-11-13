@@ -103,6 +103,9 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onOpenOriginal = { url ->
                                         navController.navigate(Screen.Web.createRoute(url))
+                                    },
+                                    onOpenArticle = { id ->
+                                        navController.navigate(Screen.ArticleDetail.createRoute(id))
                                     }
                                 )
                             }
