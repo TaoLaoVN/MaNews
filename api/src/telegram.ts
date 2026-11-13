@@ -53,6 +53,15 @@ export function parseCommand(text: string | undefined): { cmd: string; args: str
   return cmd ? { cmd, args } : null;
 }
 
+/**
+ * Secrets set from a pipe (`$secret | wrangler secret put ...` in PowerShell) often keep a trailing newline, so both
+ * sides are trimmed before comparing. A missing or empty configured secret rejects everything.
+ */
+export function isValidWebhookSecret(provided: string | null, env: Env): boolean {
+  const expected = (env.TELEGRAM_WEBHOOK_SECRET || '').trim();
+  return !!expected && !!provided && provided.trim() === expected;
+}
+
 /** True only for the configured admin chat. A missing configuration means nobody is allowed. */
 export function isAdminChat(update: TelegramUpdate, env: Env): boolean {
   const admin = (env.TELEGRAM_ADMIN_CHAT_ID || '').trim();

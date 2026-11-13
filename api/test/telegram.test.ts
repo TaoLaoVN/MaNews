@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleTelegramUpdate, isAdminChat, parseCommand } from '../src/telegram.ts';
+import { handleTelegramUpdate, isAdminChat, isValidWebhookSecret, parseCommand } from '../src/telegram.ts';
 import { isValidArticleId } from '../src/moderation.ts';
 
 // The DB is never reached by these tests: unauthorised or non-command updates are dropped before any query.
@@ -39,6 +39,17 @@ test('other chats and plain text get no reply, help is answered', async () => {
   assert.equal(reply?.method, 'sendMessage');
   assert.equal(reply?.chat_id, 42);
   assert.match(reply!.text, /\/delete/);
+});
+
+test('webhook secret: a trailing newline stored by `wrangler secret put` must not break the match', () => {
+  const stored = (v: string) => ({ TELEGRAM_WEBHOOK_SECRET: v, DB: {} }) as never;
+  assert.equal(isValidWebhookSecret('abc123', stored('abc123')), true);
+  assert.equal(isValidWebhookSecret('abc123', stored('abc123\r\n')), true);
+  assert.equal(isValidWebhookSecret('abc123\n', stored('abc123')), true);
+  assert.equal(isValidWebhookSecret('abc124', stored('abc123')), false);
+  assert.equal(isValidWebhookSecret(null, stored('abc123')), false);
+  assert.equal(isValidWebhookSecret('', stored('')), false);
+  assert.equal(isValidWebhookSecret('abc123', { DB: {} } as never), false);
 });
 
 test('article ids are validated', () => {

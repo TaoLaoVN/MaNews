@@ -9,7 +9,7 @@ import {
 } from './types';
 import { rankRelated, RelCandidate, RelatedArticle } from './related';
 import { ModerationAction, moderateArticle } from './moderation';
-import { TelegramUpdate, handleTelegramUpdate } from './telegram';
+import { TelegramUpdate, handleTelegramUpdate, isValidWebhookSecret } from './telegram';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -214,7 +214,7 @@ export default {
       // 1d. Telegram admin bot webhook. The reply is returned as the webhook response (no outbound call, no bot token).
       if (path === '/telegram/webhook' && request.method === 'POST') {
         const secret = request.headers.get('X-Telegram-Bot-Api-Secret-Token');
-        if (!env.TELEGRAM_WEBHOOK_SECRET || !secret || secret !== env.TELEGRAM_WEBHOOK_SECRET) {
+        if (!isValidWebhookSecret(secret, env)) {
           return jsonResponse({ error: 'Unauthorized' }, 401);
         }
         const update = (await request.json().catch(() => null)) as TelegramUpdate | null;
