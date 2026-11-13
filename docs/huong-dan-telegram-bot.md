@@ -13,11 +13,13 @@ Bot này cho bạn (admin) ẩn hoặc xóa bài ngay từ Telegram. Bạn gõ l
 | `/unhide <id>` | Bỏ ẩn |
 | `/delete <id>` | **Xóa hẳn** bài (không khôi phục được) |
 | `/status` | Số bài, bài mới trong 1 giờ, số bài chưa dịch, số bài đang ẩn |
+| `/report` | Báo cáo sáng ngay bây giờ (bài mới theo nguồn, hàng chờ dịch, quota Gemini, bài đang ẩn) |
+| `/health` | Hệ thống có đang nạp bài không, bài mới nhất cách đây bao lâu |
 
 Một lệnh nhận tối đa 10 id, cách nhau bằng dấu cách (ví dụ `/hide a_111 a_222`).
 
 **Cách hoạt động (để bạn yên tâm về an toàn):**
-* Worker không giữ **token của bot**. Token chỉ dùng **một lần** trong bước 5 để đăng ký địa chỉ nhận tin. Bot trả lời bằng chính phản hồi của webhook.
+* Bot trả lời lệnh bằng chính phản hồi của webhook, nên **trả lời không cần token**. Token (cất trong Worker như một secret, không nằm trong mã) chỉ dùng để Worker **chủ động gửi** báo cáo sáng và cảnh báo.
 * Worker chỉ nghe lệnh khi đủ **hai điều kiện**: Telegram gửi kèm đúng **chuỗi bí mật** (bước 3), **và** tin nhắn đến từ đúng **chat ID của bạn** (bước 2). Người khác nhắn cho bot sẽ không nhận được phản hồi nào.
 
 Thời gian làm khoảng 15 phút. Tất cả lệnh chạy trong **PowerShell**, thư mục `D:\MaNews\api`.
@@ -199,3 +201,28 @@ Invoke-RestMethod -Method Post -Uri "https://manews-api.mahung09-12.workers.dev/
 
 * Báo cáo tự động mỗi sáng và cảnh báo khi hệ thống ngừng nạp bài (cần Worker gửi tin chủ động, lúc đó mới phải cất token vào Worker).
 * Lệnh tắt hoặc bật cả một nguồn (`/source off bbc`), lệnh gửi thông báo đẩy.
+
+## Báo cáo sáng và cảnh báo tự động
+
+Sau khi cài xong (script ở đầu file đã cất token vào Worker), Worker tự gửi cho bạn trên Telegram, **không cần VPS hay crawler**:
+
+| Khi nào | Nội dung |
+| :--- | :--- |
+| **07:00 mỗi sáng** | Báo cáo: bài mới 24 giờ qua theo từng nguồn, bài nạp gần nhất, số bài ngoại ngữ đã dịch và hàng chờ dịch, số yêu cầu Gemini hôm nay (có hết quota chưa), số bài đang ẩn hoặc đã xóa, nguồn im lặng |
+| **Cảnh báo ngừng nạp bài** | Khi không có bài mới nào quá 60 phút (ban ngày, 5h đến 24h) hoặc quá 180 phút (ban đêm, 0h đến 5h). Báo **một lần** khi xảy ra, **nhắc lại mỗi 3 giờ** nếu chưa khắc phục, và báo "Đã ổn" khi nạp bài trở lại |
+| **Cảnh báo nguồn im lặng** | Một nguồn không có bài mới quá 12 giờ (khi hệ thống vẫn nạp bình thường). Báo một lần, nhắc lại mỗi 24 giờ, báo lại khi có bài |
+
+Worker kiểm tra mỗi 15 phút. Vì đọc thẳng cơ sở dữ liệu, nó phát hiện được cả khi VPS tắt, cron hỏng hoặc khóa API hết hạn, là những lúc crawler không tự báo được.
+
+**Khi nhận cảnh báo ngừng nạp bài, kiểm tra theo thứ tự:**
+1. `ssh` vào VPS, xem `tail -n 40 /opt/manews/logs/crawler.log` (có lượt chạy mới không, có lỗi gì).
+2. `crontab -l -u manews` và `systemctl is-active cron`.
+3. `INGEST_KEY` còn khớp giữa VPS (`/etc/manews/crawler.env`) và Worker không.
+4. Chạy tay một lượt: `sudo -u manews /opt/manews/run-crawler.sh`.
+
+**Thử ngay không cần chờ đến 7h:** nhắn `/report` cho bot (trả lời tức thì). Để thử việc Worker **chủ động gửi**, chạy lệnh sau (thay `<INGEST_KEY>`; `send` là `true` thì tin thật được gửi tới Telegram của bạn):
+
+```powershell
+$h = @{ "X-Ingest-Key" = "<INGEST_KEY>"; "Content-Type" = "application/json" }
+Invoke-RestMethod -Method Post -Uri "https://manews-api.mahung09-12.workers.dev/internal/monitor" -Headers $h -Body '{"kind":"report","send":true}'
+```

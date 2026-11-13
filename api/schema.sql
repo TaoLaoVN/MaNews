@@ -90,3 +90,10 @@ CREATE TABLE IF NOT EXISTS removed_articles (
 );
 CREATE INDEX IF NOT EXISTS idx_removed_url ON removed_articles(url);
 CREATE INDEX IF NOT EXISTS idx_removed_created ON removed_articles(created_at);
+
+-- State of the Telegram monitoring (see migrations/0008_monitor_state.sql)
+CREATE TABLE IF NOT EXISTS monitor_state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

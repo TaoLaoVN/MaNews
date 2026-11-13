@@ -91,6 +91,10 @@ export interface Env {
   RETENTION_DAYS?: string;
   /** Telegram admin bot: shared secret Telegram echoes in a header (set with `wrangler secret put`). */
   TELEGRAM_WEBHOOK_SECRET?: string;
-  /** Telegram admin bot: the only chat id whose commands are obeyed. */
+  /** Telegram admin bot: the only chat id whose commands are obeyed (and who receives reports and alerts). */
   TELEGRAM_ADMIN_CHAT_ID?: string;
+  /** Telegram bot token, only used to SEND the morning report and alerts (commands are answered without it). */
+  TELEGRAM_BOT_TOKEN?: string;
+  /** Test only: replaces https://api.telegram.org so the e2e test can use a fake server. */
+  TELEGRAM_API_BASE?: string;
 }

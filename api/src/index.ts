@@ -10,6 +10,7 @@ import {
 import { rankRelated, RelCandidate, RelatedArticle } from './related';
 import { ModerationAction, moderateArticle } from './moderation';
 import { TelegramUpdate, handleTelegramUpdate, isValidWebhookSecret } from './telegram';
+import { buildReportText, runHealthCheck, runMorningReport } from './monitor';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -80,7 +81,24 @@ async function purgeExpiredArticles(env: Env, days: number, dryRun: boolean) {
 }
 
 export default {
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    // The cron strings are the ones in wrangler.jsonc. Anything else (the nightly one) is the retention purge.
+    if (controller.cron === '*/15 * * * *') {
+      ctx.waitUntil(
+        runHealthCheck(env)
+          .then((r) => console.log('[health]', JSON.stringify({ stalled: r.stalled, sent: r.sent, reason: r.reason })))
+          .catch((e) => console.error('[health] failed', e instanceof Error ? e.message : String(e)))
+      );
+      return;
+    }
+    if (controller.cron === '0 0 * * *') {
+      ctx.waitUntil(
+        runMorningReport(env)
+          .then((r) => console.log('[report]', JSON.stringify({ sent: r.sent, reason: r.reason })))
+          .catch((e) => console.error('[report] failed', e instanceof Error ? e.message : String(e)))
+      );
+      return;
+    }
     ctx.waitUntil(
       purgeExpiredArticles(env, retentionDays(env), false)
         .then((r) => console.log('[purge]', JSON.stringify(r)))
@@ -209,6 +227,22 @@ export default {
         }
         const result = await moderateArticle(env, body.id, action as ModerationAction);
         return jsonResponse(result, result.ok ? 200 : result.article ? 409 : 404);
+      }
+
+      // 1e. Monitoring on demand (Internal, protected). Body: {"kind": "report"|"health", "send": true|false}.
+      // send=false (default) only returns what would be sent; send=true really sends it to the admin on Telegram.
+      if (path === '/internal/monitor' && request.method === 'POST') {
+        if (!isAuthorized(request, env)) {
+          return jsonResponse({ error: 'Unauthorized: Invalid or missing X-Ingest-Key' }, 401);
+        }
+        const body = (await request.json().catch(() => null)) as { kind?: string; send?: boolean } | null;
+        if (body?.kind === 'report') {
+          return jsonResponse(body.send ? await runMorningReport(env) : { text: await buildReportText(env) });
+        }
+        if (body?.kind === 'health') {
+          return jsonResponse(await runHealthCheck(env, Date.now(), body.send === true));
+        }
+        return jsonResponse({ error: 'Body must be {"kind": "report"|"health", "send": true|false}' }, 400);
       }
 
       // 1d. Telegram admin bot webhook. The reply is returned as the webhook response (no outbound call, no bot token).

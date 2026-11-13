@@ -1,9 +1,9 @@
 /**
  * Telegram admin bot, served by the Worker as a webhook (POST /telegram/webhook).
  *
- * The Worker never calls api.telegram.org: it answers an update by returning the reply as the webhook's JSON
- * response, so it does not need the bot token at all (the token is only used once, to register the webhook).
- * Two checks protect it: the secret token Telegram echoes in a header, and the admin's chat id.
+ * Commands are answered by returning the reply as the webhook's JSON response, so answering needs no bot token.
+ * The token (TELEGRAM_BOT_TOKEN) is only used by src/monitor.ts to SEND the morning report and alerts.
+ * Two checks protect the webhook: the secret token Telegram echoes in a header, and the admin's chat id.
  */
 import type { Env } from './types.ts';
 // The explicit ".ts" and `type` keywords let Node run the unit tests directly (npm test); the bundler accepts them too.
@@ -16,6 +16,7 @@ import {
   moderateArticle,
   systemStatus,
 } from './moderation.ts';
+import { buildReportText, healthSummary } from './monitor.ts';
 
 export interface TelegramUpdate {
   message?: {
@@ -42,6 +43,8 @@ export const HELP_TEXT = [
   '/unhide <id> [id...] : bỏ ẩn',
   '/delete <id> [id...] : xóa hẳn (KHÔNG khôi phục được)',
   '/status : tình trạng dữ liệu',
+  '/report : báo cáo sáng ngay bây giờ',
+  '/health : hệ thống có đang nạp bài không',
   '',
   `Một lệnh nhận tối đa ${MAX_IDS} id. Bài biến mất khỏi app sau tối đa vài phút (cache) và khỏi bộ nhớ máy người dùng ở lần làm mới tiếp theo.`,
 ].join('\n');
@@ -138,6 +141,11 @@ async function answer(update: TelegramUpdate, env: Env): Promise<string | null> 
         `Đang ẩn: ${s.hidden} · Đã xóa (7 ngày): ${s.deleted}`,
       ].join('\n');
     }
+
+    case 'report':
+      return buildReportText(env);
+    case 'health':
+      return healthSummary(env);
 
     default:
       return 'Lệnh không hợp lệ. Gõ /help để xem danh sách lệnh.';

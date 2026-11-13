@@ -1,6 +1,6 @@
 # Dang ky lai webhook Telegram KEM chuoi bi mat, va kiem tra chat ID cua admin.
 # Chay:  powershell -NoProfile -ExecutionPolicy Bypass -File D:\MaNews\api\scripts\fix-telegram-webhook.ps1
-# Token bot duoc hoi khi chay (khong luu o dau ca, khong in ra man hinh). File nay khong chua bi mat.
+# Token bot duoc hoi khi chay (an khi go, khong in ra man hinh) va cat vao Worker nhu mot secret. File nay khong chua bi mat.
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 $workerUrl = 'https://manews-api.mahung09-12.workers.dev/telegram/webhook'
@@ -18,6 +18,9 @@ if (-not $token) { throw 'Chua nhap token' }
 $api = "https://api.telegram.org/bot$token"
 $me = Invoke-RestMethod -Uri "$api/getMe"
 Write-Host ('Bot: @' + $me.result.username)
+Write-Host 'Cat token vao Worker (de Worker gui bao cao sang va canh bao chu dong)...'
+$token | npx wrangler secret put TELEGRAM_BOT_TOKEN
+if ($LASTEXITCODE -ne 0) { throw 'Khong cat duoc token vao Worker' }
 
 Write-Host ''
 Write-Host '=== 3/5 Tam go webhook de doc tin nhan cho (tim chat ID cua ban) ==='
@@ -38,6 +41,8 @@ if ($chats.Count -eq 0) {
   if ($yes -eq 'y') {
     $id | npx wrangler secret put TELEGRAM_ADMIN_CHAT_ID
     if ($LASTEXITCODE -ne 0) { throw 'Khong cat duoc chat ID vao Worker' }
+    $null = Invoke-RestMethod -Method Post -Uri "$api/sendMessage" -Body @{ chat_id = $id; text = 'MaNews: bot da san sang gui bao cao sang (07:00) va canh bao khi he thong ngung nap bai.' }
+    Write-Host 'Da gui thu 1 tin nhan chu dong cho ban trong Telegram.'
   } else {
     Write-Host 'Bo qua, giu nguyen chat ID cu.'
   }
