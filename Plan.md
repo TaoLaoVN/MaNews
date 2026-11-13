@@ -211,8 +211,8 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * **Mục tiêu:** gỡ nhanh một bài khi có yêu cầu của chủ bài hoặc nội dung sai, bằng một lệnh.
 * **Hai chế độ:** **ẩn** (`hide`, khôi phục được bằng `unhide`) và **xóa hẳn** (`delete`, xóa bài và highlight, không khôi phục được).
 * **Thiết kế:** bảng `removed_articles` (migration `0007_removed_articles.sql`) làm ba việc: đánh dấu bài đã ẩn (mọi truy vấn công khai bỏ qua); là "bia mộ" cho bài đã xóa để `check-urls` báo URL đó "đã có" nên crawler **không nạp lại**; và là danh sách `removed_ids` mà `/feed` trả ở trang đầu để app xóa các bài đó khỏi cache trên máy người dùng (kể cả bài đã lưu). Bản ghi tự dọn sau 7 ngày. Nếu bài bị gỡ là bài đầu của một cụm, các bài còn lại của cụm tự thành bài đầu riêng.
-* **Cách dùng:** lệnh Telegram (H6) hoặc `POST /internal/moderate` với khóa nội bộ và `{"id", "action"}`. `/find` giúp tìm id từ tiêu đề.
-* **Kiểm thử:** 40 bước đầu-cuối chạy trên Worker và D1 cục bộ (`api/test/e2e_moderation.py`), cùng test đơn vị (`npm test` trong `api/`, 14 test). Chưa chạy trên dữ liệu thật.
+* **Cách dùng:** lệnh Telegram (H6) hoặc `POST /internal/moderate` với khóa nội bộ và `{"id", "action"}`. `/find` giúp tìm id từ tiêu đề hoặc từ **link bài gốc** (chuẩn hóa như crawler: bỏ tham số theo dõi và phần sau `#`, thử có/không dấu `/` cuối, tìm cả bài đã xóa), thuận tiện khi xử lý yêu cầu gỡ có kèm link.
+* **Kiểm thử:** 44 bước đầu-cuối chạy trên Worker và D1 cục bộ (`api/test/e2e_moderation.py`), cùng test đơn vị (`npm test` trong `api/`, 18 test). Chưa chạy trên dữ liệu thật.
 * **Giới hạn:** bài biến mất khỏi API sau tối đa vài phút (cache 5 phút) và khỏi máy người dùng ở lần làm mới feed kế tiếp, không tức thì.
 * **Điều kiện xong:** ẩn một bài qua Telegram thì bài biến mất khỏi app trong vài phút và hiện lại khi bỏ ẩn; xóa một bài thì crawler không nạp lại nó ở các lượt sau.
 

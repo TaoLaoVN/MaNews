@@ -7,6 +7,7 @@ Bot này cho bạn (admin) ẩn hoặc xóa bài ngay từ Telegram. Bạn gõ l
 | Lệnh | Việc làm |
 | :--- | :--- |
 | `/find giá xăng` | Tìm bài theo tiêu đề, trả về **id** của bài |
+| `/find https://vnexpress.net/...` | Dán **link bài gốc** (ví dụ link trong email yêu cầu gỡ) để lấy id. Tham số theo dõi (`utm_...`, `fbclid`) và phần sau `#` được bỏ qua; tìm được cả bài đã xóa |
 | `/article <id>` | Xem thông tin một bài |
 | `/hide <id>` | **Ẩn** bài (khôi phục được) |
 | `/unhide <id>` | Bỏ ẩn |
@@ -146,7 +147,7 @@ Trong Telegram, nhắn cho bot:
 
 1. `/help` → bot trả danh sách lệnh. Nếu không trả lời, xem phần "Sự cố" bên dưới.
 2. `/status` → thấy số bài.
-3. `/find` kèm một từ có trong tiêu đề bài gần đây, ví dụ `/find giá vàng` → bot liệt kê bài kèm **id** (dạng `a_0123abcd4567`).
+3. `/find` kèm một từ có trong tiêu đề bài gần đây, ví dụ `/find giá vàng` → bot liệt kê bài kèm **id** (dạng `a_0123abcd4567`). Hoặc dán thẳng link của một bài báo: `/find https://...`.
 4. Thử ẩn rồi bỏ ẩn một bài: `/hide <id>` rồi `/unhide <id>`. Bài biến mất khỏi app sau tối đa vài phút (cache 5 phút của API) và hiện lại khi bỏ ẩn.
 
 > Chỉ thử `/delete` với bài bạn thật sự muốn xóa: xóa hẳn **không khôi phục được**. URL của bài đó được ghi nhớ để crawler không nạp lại.

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleTelegramUpdate, isAdminChat, isValidWebhookSecret, parseCommand } from '../src/telegram.ts';
-import { isValidArticleId } from '../src/moderation.ts';
+import { isValidArticleId, normalizeLookupUrl } from '../src/moderation.ts';
 
 // The DB is never reached by these tests: unauthorised or non-command updates are dropped before any query.
 const env = { TELEGRAM_ADMIN_CHAT_ID: '42', DB: {} } as never;
@@ -50,6 +50,28 @@ test('webhook secret: a trailing newline stored by `wrangler secret put` must no
   assert.equal(isValidWebhookSecret(null, stored('abc123')), false);
   assert.equal(isValidWebhookSecret('', stored('')), false);
   assert.equal(isValidWebhookSecret('abc123', { DB: {} } as never), false);
+});
+
+test('pasted article addresses are normalised like the crawler does', () => {
+  const n = normalizeLookupUrl('https://VnExpress.net/gia-xang-123.html?utm_source=zalo&fbclid=abc#binh-luan')!;
+  assert.ok(n.exact.includes('https://vnexpress.net/gia-xang-123.html'));
+  assert.ok(n.exact.includes('https://vnexpress.net/gia-xang-123.html/'));
+  assert.equal(n.prefix, 'https://vnexpress.net/gia-xang-123.html');
+  assert.ok(!n.exact.some((u) => u.includes('utm_') || u.includes('fbclid') || u.includes('#')));
+});
+
+test('a real query parameter is kept, with and without trailing slash', () => {
+  const n = normalizeLookupUrl('https://site.test/doc/?id=7&utm_medium=x')!;
+  assert.ok(n.exact.includes('https://site.test/doc?id=7'));
+  assert.ok(n.exact.includes('https://site.test/doc/?id=7'));
+  assert.ok(n.exact.includes('https://site.test/doc'));
+});
+
+test('text that is not an http(s) address is not treated as one', () => {
+  assert.equal(normalizeLookupUrl('giá vàng hôm nay'), null);
+  assert.equal(normalizeLookupUrl('ftp://site.test/a'), null);
+  assert.equal(normalizeLookupUrl('javascript:alert(1)'), null);
+  assert.equal(normalizeLookupUrl(''), null);
 });
 
 test('article ids are validated', () => {

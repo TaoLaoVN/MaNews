@@ -36,7 +36,7 @@ const TELEGRAM_TEXT_LIMIT = 4000; // Telegram rejects messages over 4096 charact
 
 export const HELP_TEXT = [
   'Lệnh quản trị MaNews:',
-  '/find <từ khóa> : tìm bài theo tiêu đề, trả về id',
+  '/find <từ khóa hoặc đường dẫn bài báo> : tìm bài, trả về id (dán link bài gốc để tìm theo link)',
   '/article <id> : xem thông tin một bài',
   '/hide <id> [id...] : ẩn bài (khôi phục được bằng /unhide)',
   '/unhide <id> [id...] : bỏ ẩn',
@@ -103,9 +103,13 @@ async function answer(update: TelegramUpdate, env: Env): Promise<string | null> 
 
     case 'find': {
       const keyword = args.join(' ').trim();
-      if (keyword.length < 2) return 'Nhập từ khóa ít nhất 2 ký tự. Ví dụ: /find giá xăng';
+      if (keyword.length < 2) return 'Nhập từ khóa ít nhất 2 ký tự, hoặc dán đường dẫn bài báo. Ví dụ: /find giá xăng';
       const found = await findArticles(env, keyword, 8);
-      if (found.length === 0) return `Không có bài nào khớp "${keyword}".`;
+      if (found.length === 0) {
+        return /^https?:\/\//i.test(keyword)
+          ? 'Không thấy bài nào có đường dẫn này. Có thể bài chưa được nạp, hoặc đã quá 3 ngày và bị xóa tự động. Thử /find kèm vài từ trong tiêu đề.'
+          : `Không có bài nào khớp "${keyword}".`;
+      }
       return found.map(formatBrief).join('\n\n');
     }
 

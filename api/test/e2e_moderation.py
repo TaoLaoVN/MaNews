@@ -73,6 +73,14 @@ check("/find with no match", "Không có bài nào" in body["text"], body["text"
 s, body = tg("/article h1")
 check("/article shows details", "h1" in body["text"] and "https://x.test/1" in body["text"], body["text"])
 
+# --- find by pasted address (tracking parameters and fragment are ignored)
+s, body = tg("/find https://x.test/3?utm_source=zalo&fbclid=xyz#comment")
+check("/find by url returns the id", "t1" in body["text"] and "đang hiển thị" in body["text"], body["text"])
+s, body = tg("/find https://x.test/3/")
+check("/find by url tolerates a trailing slash", "t1" in body["text"], body["text"])
+s, body = tg("/find https://x.test/khong-co")
+check("/find by unknown url explains", "đường dẫn này" in body["text"], body["text"])
+
 # --- hide a cluster head
 s, body = tg("/hide h1")
 check("/hide answers OK", "OK" in body["text"] and "ĐÃ ẨN" in body["text"], body["text"])
@@ -107,6 +115,8 @@ s, _ = call("GET", "/articles/t1?v=2")
 check("deleted article detail -> 404", s == 404, s)
 s, body = call("POST", "/internal/check-urls", {"urls": ["https://x.test/3", "https://x.test/4", "https://x.test/zzz"]}, {"X-Ingest-Key": KEY})
 check("tombstone: crawler sees deleted urls as existing", sorted(body["existing_urls"]) == ["https://x.test/3", "https://x.test/4"], body)
+s, body = tg("/find https://x.test/3?utm_campaign=a")
+check("/find by url still finds a DELETED article (tombstone)", "ĐÃ XÓA" in body["text"] and "t1" in body["text"], body["text"])
 s, body = tg("/article t1")
 check("deleted article is still known as deleted", "ĐÃ XÓA" in body["text"], body["text"])
 s, body = tg("/unhide t1")

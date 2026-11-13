@@ -91,8 +91,80 @@ export async function getArticleBrief(env: Env, id: string): Promise<ArticleBrie
   };
 }
 
+const TRACKING_PARAMS = new Set(['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid']);
+
+/**
+ * URLs as the crawler stores them have tracking parameters and the #fragment removed. For an address pasted by the
+ * admin this returns the stored forms to look for: with and without a trailing slash, with and without the query,
+ * plus a prefix (path only) as a fallback. null when the text is not an http(s) address.
+ */
+export function normalizeLookupUrl(raw: string): { exact: string[]; prefix: string } | null {
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+  const params = new URLSearchParams();
+  for (const [k, v] of u.searchParams) if (!TRACKING_PARAMS.has(k.toLowerCase())) params.append(k, v);
+  const query = params.toString();
+  const base = `${u.protocol}//${u.host}${u.pathname}`;
+  const bare = base.length > 1 && base.endsWith('/') ? base.slice(0, -1) : base;
+  const forms = new Set<string>();
+  for (const b of [bare, bare + '/']) {
+    forms.add(b);
+    if (query) forms.add(`${b}?${query}`);
+  }
+  return { exact: [...forms], prefix: bare };
+}
+
+function escapeLike(text: string): string {
+  return text.replace(/[\\%_]/g, (c) => '\\' + c);
+}
+
+async function findByUrl(env: Env, raw: string, limit: number): Promise<ArticleBrief[]> {
+  const n = normalizeLookupUrl(raw);
+  if (!n) return [];
+  const marks = n.exact.map(() => '?').join(',');
+  const res = await env.DB.prepare(
+    `${BRIEF_SELECT}
+     WHERE a.url IN (${marks}) OR a.url LIKE ? ESCAPE '\\'
+     ORDER BY a.published_at DESC
+     LIMIT ?`
+  ).bind(...n.exact, escapeLike(n.prefix) + '%', limit).all<BriefRow>();
+  const found = (res.results || []).map(toBrief);
+
+  // A deleted article only exists as a tombstone: report it too, so the admin sees it is already gone.
+  const known = new Set(found.map((a) => a.id));
+  const gone = await env.DB.prepare(
+    `SELECT id, title, url, source_id, action FROM removed_articles WHERE url IN (${marks}) LIMIT ?`
+  ).bind(...n.exact, limit).all<{ id: string; title: string | null; url: string; source_id: string | null; action: string }>();
+  for (const t of gone.results || []) {
+    if (known.has(t.id)) continue;
+    found.push({
+      id: t.id,
+      title: t.title || '',
+      url: t.url,
+      source_id: t.source_id || '',
+      source_name: t.source_id || '',
+      category_id: '',
+      published_at: '',
+      status: statusOf(t.action),
+    });
+  }
+  return found;
+}
+
+/** Looks an article up by title words, by pasted article address, or by exact id. */
 export async function findArticles(env: Env, keyword: string, limit = 8): Promise<ArticleBrief[]> {
-  const like = '%' + keyword.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+  const text = keyword.trim();
+  if (/^https?:\/\//i.test(text)) return findByUrl(env, text, limit);
+  if (/^a_[0-9a-f]{12}$/i.test(text)) {
+    const one = await getArticleBrief(env, text);
+    return one ? [one] : [];
+  }
+  const like = '%' + escapeLike(text) + '%';
   const res = await env.DB.prepare(
     `${BRIEF_SELECT}
      WHERE a.title LIKE ?1 ESCAPE '\\' OR a.title_original LIKE ?1 ESCAPE '\\'
