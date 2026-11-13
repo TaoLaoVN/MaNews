@@ -16,9 +16,9 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 | Tin trong nước | TextRank (regex + âm tiết) + heuristics, chạy nội bộ, không dùng LLM |
 | Tin quốc tế | LLM chọn câu highlight, viết takeaways và dịch. Gemini (đang dùng) chạy song song với Muse (Meta, đã có code, chờ khóa) |
 | Crawler | Python, **chạy bằng cron trên VPS** (đã chuyển khỏi GitHub Actions ngày 11/11/2026) |
-| Lưu trữ | Cloudflare D1 (free). **Giữ bài 7 ngày**, tự xóa mỗi đêm |
+| Lưu trữ | Cloudflare D1 (free). **Giữ bài 3 ngày** (đổi từ 7 ngày ngày 13/11/2026), tự xóa mỗi đêm |
 | API cho app | Cloudflare Worker (free), đọc D1, trả JSON có cache |
-| Bookmark | Lưu cục bộ, mã hóa, trên máy người dùng, không phụ thuộc server |
+| Bookmark | Lưu cục bộ trên máy người dùng: danh sách id trong bộ nhớ riêng của app, nội dung lấy từ cache Room, không phụ thuộc server (xem H8) |
 | Điều khiển từ xa | Bot Telegram cho admin (3 tầng, xem H6) |
 | Thông báo đẩy | Có, theo chuyên mục, bản đầu dùng topic FCM (xem H7) |
 | Loại khỏi bản phát hành đầu | Đăng nhập, theo dõi hành vi người dùng, tìm kiếm trong app (xem mục 6) |
@@ -43,7 +43,7 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 | GitHub Actions | Chỉ còn chạy thủ công (`workflow_dispatch`), dự phòng khi VPS sự cố |
 | Gemini | Đang cấu hình **1 khóa** (kế hoạch ban đầu là 2 khóa, 2 tài khoản). Model `gemini-3.5-flash-lite`, giới hạn thận trọng 5 yêu cầu/phút, 100/ngày, dùng 80% |
 | Muse (Meta) | Code đã xong (chạy song song với Gemini), **chưa có khóa**, chưa gọi API thật lần nào |
-| App Android | Có Home Feed, bài viết, cache Room, bài đã lưu, chia sẻ, chế độ đọc, skeleton, R8, tài nguyên Play Store. Còn thay đổi chưa commit (hiển thị bài liên quan theo nhóm) |
+| App Android | Có Home Feed, bài viết, cache Room, bài đã lưu, chia sẻ, chế độ đọc, skeleton, R8, tài nguyên Play Store, chuyên mục Chuyện lạ, bài liên quan trong chi tiết bài (H12) |
 | Giám sát | Chưa có. Hiện phải xem log tay |
 
 ---
@@ -58,7 +58,7 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
                              ▼
 ┌──────────────────────────────────────────────────────────┐
 │  CRAWLER PYTHON (VPS)                                    │
-│  - Đọc RSS, bỏ bài trùng URL, bỏ bài quá 7 ngày          │
+│  - Đọc RSS, bỏ bài trùng URL, bỏ bài quá 3 ngày          │
 │  - trafilatura: bóc nội dung sạch                        │
 │  - Tin VN: TextRank + heuristics                         │
 │  - Gom nhóm chủ đề (cluster) trong cửa sổ 12 giờ         │
@@ -72,7 +72,7 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 │  Công khai: GET /feed, GET /articles/:id (có cache)      │
 │  Nội bộ: ingest, check-urls, recent-articles,            │
 │          pending-translation, gemini-usage, cleanup      │
-│  Cron 03:17 giờ VN: xóa bài quá 7 ngày                   │
+│  Cron 03:17 giờ VN: xóa bài quá 3 ngày                   │
 └────────────────────────────┬─────────────────────────────┘
                              ▼
 ┌──────────────────────────────────────────────────────────┐
@@ -94,12 +94,12 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 
 ## 4. HẠNG MỤC CHI TIẾT
 
-### H1. Giữ bài 7 ngày, tự xóa — **Xong** (chờ theo dõi lần chạy thật đầu tiên)
-* **Mục tiêu:** D1 chỉ chứa 7 ngày gần nhất để nằm trong hạn mức và nhẹ.
-* **Đã làm:** Worker có cron `17 20 * * *` UTC (03:17 giờ VN) xóa bài có `published_at` cũ hơn `RETENTION_DAYS` (mặc định 7, đặt trong `wrangler.jsonc`), xóa theo lô 500 bài, tối đa 40 lô mỗi đêm (nằm trong giới hạn 50 truy vấn D1). Endpoint `POST /internal/cleanup` (khóa nội bộ) xem trước số bài sẽ xóa, chỉ xóa thật khi có `?execute=1`. Crawler bỏ qua bài cũ hơn `RETENTION_DAYS` để không nạp lại bài vừa bị xóa. Đã thử trên D1 cục bộ: 1.203 bài cũ bị xóa qua 3 lô, bài mới giữ nguyên, highlight đi theo.
+### H1. Giữ bài 3 ngày, tự xóa — **Xong** (đổi từ 7 ngày sang 3 ngày ngày 13/11/2026)
+* **Mục tiêu:** D1 chỉ chứa 3 ngày gần nhất để nằm trong hạn mức và nhẹ.
+* **Đã làm:** Worker có cron `17 20 * * *` UTC (03:17 giờ VN) xóa bài có `published_at` cũ hơn `RETENTION_DAYS` (đặt là 3 trong `wrangler.jsonc`, mặc định của code là 7 nếu thiếu biến), xóa theo lô 500 bài, tối đa 40 lô mỗi đêm (nằm trong giới hạn 50 truy vấn D1). Endpoint `POST /internal/cleanup` (khóa nội bộ) xem trước số bài sẽ xóa, chỉ xóa thật khi có `?execute=1`. Crawler bỏ qua bài cũ hơn `RETENTION_DAYS` để không nạp lại bài vừa bị xóa. Đã thử trên D1 cục bộ: 1.203 bài cũ bị xóa qua 3 lô, bài mới giữ nguyên, highlight đi theo.
 * **Phạm vi:** không xóa bài đã lưu trên máy người dùng (Room); không xóa nguồn hay chuyên mục.
-* **Điều kiện xong:** sau đêm đầu tiên, log Worker ghi dòng `[purge]` với số bài đã xóa; `SELECT count(*) FROM articles WHERE published_at < <7 ngày trước>` bằng 0.
-* **Rủi ro:** `RETENTION_DAYS` của Worker và crawler phải khớp nhau. Bài đầu cụm bị xóa trước các bài còn lại của cụm sẽ làm các bài đó không hiện trong feed (xem mục 7).
+* **Điều kiện xong:** sau đêm đầu tiên, log Worker ghi dòng `[purge]` với số bài đã xóa; `SELECT count(*) FROM articles WHERE published_at < <3 ngày trước>` bằng 0. Cron đã chạy thật: ngày 13/11/2026 bài cũ nhất trong D1 là 5/11 (các bài thử nghiệm từ 2025 đã bị xóa).
+* **Rủi ro:** `RETENTION_DAYS` của Worker (`wrangler.jsonc`) và crawler (`config.py`, hoặc biến môi trường trên VPS) phải khớp nhau. Cache Room trên máy người dùng **không tự xóa** bài cũ (chỉ xóa bài của nguồn bị tắt), nên feed trong app vẫn còn bài quá 3 ngày; cần dọn cache cục bộ theo tuổi bài và bỏ qua bài đã lưu (chưa làm, xem mục 7). Bài đầu cụm bị xóa trước các bài còn lại của cụm sẽ làm các bài đó không hiện trong feed (xem mục 7).
 
 ### H2. Lịch cào theo giờ đọc của người Việt — **Đang làm**
 * **Mục tiêu:** 5h sáng có đủ bài VN mới và đủ bài quốc tế đã dịch.
@@ -111,11 +111,13 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * **Chờ quyết định:** cuối tuần có dùng lịch khác không (người đọc sáng thứ Bảy, Chủ nhật có thể muộn hơn).
 * **Điều kiện xong:** 5h00 sáng, D1 có bài VN mới trong 1 giờ gần nhất và 100% bài quốc tế đã chọn được dịch (hoặc có lý do ghi rõ khi hết quota).
 
-### H3. Nguồn tin và chuyên mục "Chuyện lạ" — nguồn **Xong**, chuyên mục **Chưa làm**
+### H3. Nguồn tin và chuyên mục "Chuyện lạ" — **Xong code** (chờ áp migration 0006 và deploy)
 * **Mục tiêu:** đủ nguồn cho bản phát hành đầu và thêm chuyên mục "Chuyện lạ".
 * **Nguồn đã có (9):** xem mục 2. Đã kiểm tra RSS của cả 9 chạy được và có bài.
-* **"Chuyện lạ":** lấy từ chuyên mục có sẵn của từng báo (đã chọn, không lọc bằng từ khóa hay AI). Cần: tìm RSS tương ứng của từng báo, thêm vào bảng `categories` trong D1 (migration mới), mapping chuyên mục của crawler, bộ lọc trong app, chủ đề push. Cần quy tắc lọc nội dung giật gân và nhạy cảm riêng cho chuyên mục này.
-* **Điều kiện xong:** có ít nhất 3 nguồn trả bài vào "Chuyện lạ", app hiển thị đúng chuyên mục.
+* **"Chuyện lạ" (`chuyen-la`):** lấy từ chuyên mục có sẵn của từng báo (không lọc bằng từ khóa hay AI để chọn bài). Đã dò RSS ngày 13/11/2026, có **3 nguồn**: VnExpress (`rss/chuyen-la.rss`), VietnamNet (`rss/chuyen-la.rss`), Thanh Niên (`rss/the-gioi/chuyen-la.rss`). Tuổi Trẻ và Dân Trí không có feed phù hợp (404). Đã làm: migration `0006_chuyen_la_category.sql` và seed trong `schema.sql`, feed trong `config.py`, chuyên mục trong app (`FeedViewModel`, `CategoryLabel`).
+* **Quy tắc nội dung:** chỉ áp cho chuyên mục này, bỏ bài có tiêu đề chứa cụm từ nhạy cảm (tự tử, xâm hại, ma túy, thi thể, tử vong...). Danh sách ở `CATEGORY_TITLE_BLOCKLIST` trong `config.py`, bổ sung dần khi gặp bài không phù hợp. Chỉ lọc theo tiêu đề, chưa lọc nội dung bài.
+* **Thứ tự triển khai bắt buộc:** Worker từ chối **cả lô** nếu có `category_id` chưa có trong bảng `categories`, nên phải áp migration 0006 lên D1 **trước**, rồi mới push crawler (VPS tự `git pull`).
+* **Điều kiện xong:** có ít nhất 3 nguồn trả bài vào "Chuyện lạ" trong D1, app hiển thị đúng chuyên mục, bài chứa cụm từ bị chặn không xuất hiện.
 * **Rủi ro:** mỗi báo đặt tên và đường dẫn chuyên mục khác nhau, chưa xác minh feed cụ thể.
 
 ### H4. Điều khoản và thiện chí pháp lý — **Đang làm**
@@ -162,7 +164,7 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * **Điều kiện xong:** bật một chuyên mục trong app, nhận được bản tin sáng đúng giờ và chỉ của chuyên mục đó.
 
 ### H8. Bookmark, đăng nhập và phân tích người dùng — bookmark **Xong**, phần còn lại **Chưa làm (giai đoạn sau)**
-* **Bookmark (xong):** bài đã lưu được lưu mã hóa cục bộ trên máy người dùng, không phụ thuộc server, nên không bị mất khi server xóa bài sau 7 ngày. Cần kiểm tra: logic "xóa khỏi cache Room bài của nguồn đã tắt" không được xóa nhầm bài đã lưu (hoặc ghi rõ đó là chủ ý khi gỡ nội dung theo yêu cầu).
+* **Bookmark (xong):** chỉ lưu **danh sách id** trong bộ nhớ riêng của app (`SharedPreferences`, chế độ riêng tư, **chưa mã hóa thêm**); nội dung bài lấy từ **cache Room** trên máy, không phụ thuộc server nên không mất khi server xóa bài sau 3 ngày. Hệ quả cần nhớ: (1) xóa dữ liệu app hoặc đổi cấu trúc Room bằng `fallbackToDestructiveMigration` làm bài đã lưu mất nội dung, vì vậy các lần đổi cấu trúc Room phải dùng migration thật (đã làm cho v2→v3→v4); (2) logic "xóa khỏi cache Room bài của nguồn đã tắt" cũng xóa nội dung bài đã lưu của nguồn đó (cần ghi rõ là chủ ý khi gỡ nội dung theo yêu cầu, hoặc đổi); (3) khi làm dọn cache cục bộ theo tuổi bài thì phải bỏ qua bài đã lưu.
 * **Giai đoạn sau, đăng nhập:** lưu bookmark theo từng tài khoản (cần chọn mã hóa đầu cuối hay lưu bản rõ trên server, ảnh hưởng việc admin có đọc được bookmark hay không), admin quản lý người dùng.
 * **Giai đoạn sau, phân tích:** lượt đọc, thời gian đọc, chuyên mục hay xem, khung giờ. Dùng Firebase Analytics (đi kèm FCM) cho sự kiện thô, chỉ đưa bản tổng hợp theo ngày về D1. **Không ghi từng sự kiện vào D1** vì vượt hạn mức 100.000 dòng ghi mỗi ngày.
 * **Yêu cầu pháp lý:** Nghị định 13/2023/NĐ-CP (đồng ý rõ ràng, thông báo mục đích, hồ sơ đánh giá tác động khi cần); Google Play yêu cầu khai báo Data Safety và chức năng xóa tài khoản trong app kèm liên kết xóa trên web.
@@ -184,6 +186,16 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 
 ### H11. Chuyển cron sang VPS — **Xong**
 * Đã chạy thật ngày 10–11/11/2026. Nếu VPS sự cố: chạy thủ công workflow trên GitHub Actions.
+
+### H12. Bài liên quan trong chi tiết bài — **Xong code** (chờ deploy Worker và phát hành app)
+* **Mục tiêu:** từ một bài, người đọc thấy ngay các bài cùng chủ đề để đọc tiếp, không phải quay lại feed.
+* **Hai danh sách trong màn chi tiết:**
+  1. **"Các báo khác cùng đưa tin"** (đã có từ trước): cùng một sự kiện ở báo khác, lấy từ `cluster_id`. Nay bấm vào sẽ mở **trang tóm tắt trong app** (trước đây mở thẳng trang báo ngoài); từ đó có nút "Đọc bài gốc".
+  2. **"Bài liên quan"** (mới): tối đa 5 bài cùng chủ đề trong các bài gần đây ở **mọi chuyên mục**, xếp hạng theo độ trùng tiêu đề (cụm hai âm tiết trùng nhau tính 3 điểm, từ đơn trùng tính 1 điểm, cần từ 3 điểm; bỏ từ nối và số năm). Nếu có ít hơn 3 bài trùng chủ đề thì bù thêm bài mới nhất **cùng chuyên mục**, hiện dưới mục "Cùng chuyên mục".
+* **Phía Worker:** `GET /articles/:id` trả thêm `related_articles` (`api/src/related.ts`). Loại bỏ chính bài đó và các bài cùng cụm, chỉ lấy bài đầu cụm của nguồn đang hoạt động. Lỗi ở phần này không làm hỏng việc tải bài. Đã thử trên D1 cục bộ và có test xếp hạng.
+* **Phía app:** Room lên phiên bản 4 với migration thật; danh sách liên quan được làm mới khi quá 15 phút kể từ lần tải trước; điều hướng sang chi tiết bài khác ngay trong app.
+* **Điều kiện xong:** mở một bài có tin cùng chủ đề, thấy cả hai danh sách; bấm vào mở đúng bài; offline vẫn xem được bài đã tải, phần liên quan có thể cũ.
+* **Chưa làm:** đo chất lượng xếp hạng trên dữ liệu thật; cân nhắc dùng đồng thời bản dịch và bản gốc của tiêu đề; bấm vào bài chưa dịch sẽ hiển thị bản gốc.
 
 ---
 
@@ -214,11 +226,14 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 
 ## 7. VẤN ĐỀ ĐÃ BIẾT
 * Worker từ chối **cả lô 20 bài** nếu một bài có `source_id` sai. Nên sửa để bỏ riêng bài lỗi.
-* Feed chỉ hiển thị bài đầu cụm. Nếu bài đầu bị xóa trước (sau 7 ngày) hoặc nguồn của nó bị tắt, các bài còn lại của cụm không hiện.
+* Feed chỉ hiển thị bài đầu cụm. Nếu bài đầu bị xóa trước (sau 3 ngày) hoặc nguồn của nó bị tắt, các bài còn lại của cụm không hiện.
 * Cửa sổ 12 giờ của `recent-articles` so sánh chuỗi ngày giờ khác định dạng nên ranh giới có thể rộng hơn (tới cả ngày). Chưa gây lỗi.
 * Meduza chỉ có 1 feed tổng nên mọi bài rơi vào "Thời sự".
 * Ngày 10/11/2026, `INGEST_KEY` đã in ra terminal và nằm trong lịch sử chat. Chủ dự án quyết định **tiếp tục dùng khóa này** (11/11/2026). Nếu sau này đổi khóa: đặt bằng `wrangler secret put INGEST_KEY` (không in ra) và sửa cùng giá trị trong `/etc/manews/crawler.env` trên VPS.
-* Thay đổi Android (bài liên quan theo nhóm) còn chưa commit.
+* Cache Room trong app không tự xóa bài cũ (chỉ xóa bài của nguồn bị tắt), nên feed trên máy vẫn hiện bài quá 3 ngày và cache lớn dần. Cần dọn theo tuổi bài, bỏ qua bài đã lưu.
+* Gson bỏ qua giá trị mặc định của Kotlin: trường không có trong JSON sẽ thành `null`. Mọi trường mới của API phải khai báo nullable trong `ArticleDto` rồi dùng `.orEmpty()`, nếu không app có thể crash khi Worker cũ chưa trả trường đó.
+* Hai commit "MuseWeb" (11/11/2026) điều khiển giao diện chat `muse.ai` bằng Playwright với phiên đăng nhập đã lưu. Đây là giải pháp **không chính thức**, tắt mặc định: có rủi ro điều khoản và khóa tài khoản, hỏng khi giao diện đổi, cần chạy có giao diện (xvfb) trên VPS dùng chung. Không dùng làm nền tảng; ưu tiên API chính thức (H5).
+* Hàng chờ dịch quốc tế: ngày 13/11/2026 có khoảng 780 bài ngoại ngữ chưa dịch, Gemini dùng hết 80/80 yêu cầu của ngày. Cần giới hạn số bài ngoại ngữ nạp mỗi ngày và/hoặc thêm công suất dịch (H2, H5).
 
 ---
 
@@ -234,10 +249,11 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * [x] Pipeline dịch bằng Gemini có bước kiểm tra câu gốc; song ngữ trong app.
 * [x] Thêm Dân Trí, VietnamNet, Thanh Niên, BBC, Meduza, Lenta.ru.
 * [x] Gom nhóm chủ đề.
-* [x] Tự xóa bài cũ hơn 7 ngày (H1).
+* [x] Tự xóa bài cũ hơn 3 ngày (H1).
 * [x] Chuyển cron sang VPS (H11).
 * [x] Muse chạy song song (code, H5).
-* [ ] Chuyên mục "Chuyện lạ" (H3).
+* [x] Chuyên mục "Chuyện lạ" (H3, code xong, chờ migration 0006 và deploy).
+* [x] Bài liên quan trong chi tiết bài (H12, code xong, chờ deploy và phát hành app).
 * [ ] Lịch cào theo giờ đọc: hàng đợi dịch ban đêm và thứ tự hiển thị (H2).
 
 ### Giai đoạn 4: Vận hành và phát hành
@@ -259,7 +275,7 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 
 | Ngày | Quyết định |
 | :--- | :--- |
-| 10/11/2026 | Giữ bài 7 ngày (thay vì 60 ngày) |
+| 10/11/2026 | Giữ bài 7 ngày (thay vì 60 ngày); **13/11/2026: đổi thành 3 ngày** |
 | 10/11/2026 | Lịch cào làm lại theo giờ đọc: 5h–10h là giờ chính, đêm cào và dịch trước |
 | 10/11/2026 | Bài đã lưu lưu cục bộ, mã hóa, không phụ thuộc server |
 | 10/11/2026 | Giữ BBC, Meduza, Lenta trong bản đầu, đồng thời kiểm tra điều khoản |
@@ -271,3 +287,6 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 | 11/11/2026 | Tắt lịch GitHub Actions (chỉ còn chạy thủ công) |
 | 11/11/2026 | Tiếp tục dùng `INGEST_KEY` hiện tại dù đã lộ trong terminal (chủ dự án chấp nhận rủi ro) |
 | 11/11/2026 | Deploy Worker có cron xóa bài 03:17 giờ VN |
+| 13/11/2026 | Giữ bài 3 ngày thay vì 7 ngày |
+| 13/11/2026 | Làm chuyên mục "Chuyện lạ" từ 3 báo có feed riêng (VnExpress, VietnamNet, Thanh Niên), kèm lọc tiêu đề nhạy cảm |
+| 13/11/2026 | Phát triển "Bài liên quan" trong chi tiết bài (cùng chủ đề trên mọi chuyên mục, bù cùng chuyên mục) |
