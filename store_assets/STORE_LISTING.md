@@ -1,170 +1,175 @@
-# BỘ HỒ SƠ PHÁT HÀNH GOOGLE PLAY STORE — MANEWS (STORE LISTING & SUBMISSION KIT)
+# Hồ sơ phát hành Google Play: MaNews
 
-Tài liệu này được chuẩn bị sẵn toàn bộ thông tin, nội dung sao chép trực tiếp (copy - paste) và đường dẫn file để bạn đưa ứng dụng **MaNews** lên **Google Play Console** một cách nhanh chóng, đúng chính sách và không bị từ chối duyệt.
+Cập nhật 13/11/2026. File này gom mọi thứ cần dán hoặc tải lên Google Play Console, và **danh sách việc phải xong trước khi phát hành**. Những chỗ chưa kiểm chứng được ghi rõ là "chưa xác minh". Nguồn của các quy định Google dẫn ở cuối file.
 
 ---
 
-## 📦 1. TỆP GÓI PHÁT HÀNH ĐÃ ĐÓNG GÓI & KÝ SỐ (RELEASE BUNDLE)
+## 0. Việc phải xong trước khi bấm phát hành
 
-* **Loại tệp:** Android App Bundle (`.aab`) — Định dạng bắt buộc của Google Play.
-* **Đường dẫn tệp:**
-  ```text
-  d:\MaNews\android\app\build\outputs\bundle\release\app-release.aab
+| # | Việc | Trạng thái |
+| :--- | :--- | :--- |
+| 1 | **Quyết định nguồn tin theo điều khoản.** BBC, TechCrunch, Lenta, Meduza cấm hoặc cần phép với việc dịch và tóm lược; báo trong nước cần văn bản đồng ý (chi tiết: `docs/nguon-dieu-khoan.md`). Phát hành công khai khi chưa quyết định là rủi ro lớn nhất của dự án | **Chờ bạn quyết định** |
+| 2 | `targetSdk` phải là 36 trở lên (Google yêu cầu từ 31/8/2026) | Xong: `targetSdk 36` |
+| 3 | Bản release ký sẵn, đã thử trên emulator (R8, ngoại tuyến) | Xong (mục 1) |
+| 4 | Backend đã deploy: migration 0007, 0008 và Worker (trang chính sách quyền riêng tư bản mới 13/11/2026 phải hiện ở địa chỉ ở mục 4 **trước khi nộp**) | Chờ deploy |
+| 5 | Chụp lại ảnh màn hình **sau khi chốt nguồn**, chỉ để lại tin của báo đã được phép (ảnh hiện chứa tiêu đề và ảnh bìa của một số báo) | Chờ mục 1 |
+| 6 | Tuyển tester cho kiểm thử kín (mục 6) | Việc của bạn |
+| 7 | Kiểm tra tài khoản nhà phát triển có phải qua vòng kiểm thử kín không (mục 6) | Việc của bạn |
+
+---
+
+## 1. Gói phát hành
+
+* **Tệp tải lên Play Console:** `D:\MaNews\android\app\build\outputs\bundle\release\app-release.aab` (Android App Bundle, khoảng 31 MB).
+* Bản APK tương ứng (chỉ để thử trên máy, không tải lên Play): `D:\MaNews\android\app\build\outputs\apk\release\app-release.apk`.
+* **Phiên bản:** `1.1.0`, `versionCode 2`. Mỗi lần tải lên bản mới phải tăng `versionCode` (sửa trong `android/app/build.gradle.kts`).
+* **API:** `compileSdk 36`, `targetSdk 36`, `minSdk 24` (Android 7.0).
+* **Quyền khai báo trong ứng dụng:** chỉ `INTERNET` và `ACCESS_NETWORK_STATE`.
+* **Chữ ký:** khóa `android/keystore/manews-release.jks` (alias `manews-release`, mật khẩu trong `android/keystore.properties` và `android/keystore/KEY_INFO.txt`, cả hai **không đưa lên git**). Chứng chỉ ký: `CN=MaNews`, dấu vân tay SHA-256 `ce4fccee93917f2f58e2aad4a919134b95a2800d707beba98da3a20dab405324`. **Sao lưu file `.jks` và mật khẩu ở nơi an toàn bên ngoài máy này**: mất khóa thì không cập nhật được ứng dụng (nếu bật Play App Signing, Google giữ khóa phát hành, khóa này chỉ là khóa tải lên và có thể thay thế).
+* **Đã kiểm tra bản release (13/11/2026):** cài mới, tải feed, mở bài, xem bài liên quan, tắt mạng rồi mở lại và đọc từ bộ nhớ máy: không lỗi, không sập. Đã thử riêng việc nâng cấp từ bản cũ (Room v2) lên bản mới (bản debug): các bài đã tải vẫn hiện khi tắt mạng. Bài đã lưu dùng chung bộ nhớ đó nên được giữ, nhưng **chưa thử riêng** việc lưu một bài rồi nâng cấp; nên thử trước khi phát hành.
+* **Cách build lại:**
+  ```bash
+  cd D:\MaNews\android
+  ./gradlew :app:bundleRelease :app:assembleRelease
   ```
-* **Trạng thái ký số (Signed):** Đã ký hoàn tất bằng khóa phát hành chính thức `manews-release.jks`.
-* **Thông tin khóa (Keystore Info):**
-  - Vị trí: `android/keystore/manews-release.jks`
-  - Alias: `manews-release`
-  - Chi tiết mật khẩu và bảo mật: Xem trong [android/keystore/KEY_INFO.txt](file:///d:/MaNews/android/keystore/KEY_INFO.txt)
-  > [!IMPORTANT]
-  > Giữ file `manews-release.jks` an toàn tuyệt đối. Google Play sử dụng Google Play App Signing nhưng vẫn đối chiếu chữ ký gốc từ file này khi bạn tải bản AAB đầu tiên lên.
 
 ---
 
-## 🎨 2. TỆP ĐỒ HỌA & ẢNH CHỤP MÀN HÌNH (STORE GRAPHICS)
+## 2. Đồ họa (thư mục `store_assets/`)
 
-Tất cả tệp đã được tạo sẵn trong thư mục `store_assets/`:
+| Mục | Tệp | Kích thước |
+| :--- | :--- | :--- |
+| Biểu tượng | `icon_512x512.png` | 512 x 512 |
+| Ảnh nổi bật | `feature_graphic_1024x500.png` | 1024 x 500 |
+| Ảnh màn hình điện thoại | `screenshot_1_feed.png`, `screenshot_2_detail.png`, `screenshot_3_grid.png`, `screenshot_4_settings.png` | 1080 x 2400 |
 
-1. **Biểu tượng ứng dụng (App Icon):**
-   * Tệp: [`store_assets/icon_512x512.png`](file:///d:/MaNews/store_assets/icon_512x512.png)
-   * Kích thước: 512 x 512 px (PNG 32-bit).
-   * Thiết kế: Biểu tượng chữ "N" bo tròn navy (`#14213D`) + chấm đỏ "Live" (`#D32F2F`) trên nền trắng tinh khiết.
-
-2. **Đồ họa nổi bật (Feature Graphic):**
-   * Tệp: [`store_assets/feature_graphic_1024x500.png`](file:///d:/MaNews/store_assets/feature_graphic_1024x500.png)
-   * Kích thước: 1024 x 500 px.
-   * Thiết kế: Nền gradient Slate/Navy sang trọng, thẻ giới thiệu logo 3D, wordmark MaNews và 3 tính năng cốt lõi.
-
-3. **Ảnh chụp màn hình điện thoại (Phone Screenshots - 1080 x 2400 px):**
-   * Ảnh 1 - Trang chủ tin tức: [`store_assets/screenshot_1_feed.png`](file:///d:/MaNews/store_assets/screenshot_1_feed.png)
-   * Ảnh 2 - Tóm tắt 30s & Điểm nhấn bài viết: [`store_assets/screenshot_2_detail.png`](file:///d:/MaNews/store_assets/screenshot_2_detail.png)
-   * Ảnh 3 - Bố cục lưới 2 cột hiện đại: [`store_assets/screenshot_3_grid.png`](file:///d:/MaNews/store_assets/screenshot_3_grid.png)
-   * Ảnh 4 - Tùy chỉnh giao diện, cỡ chữ & cam kết bản quyền: [`store_assets/screenshot_4_settings.png`](file:///d:/MaNews/store_assets/screenshot_4_settings.png)
+Ảnh chụp từ bản trước khi có chuyên mục Chuyện lạ và bài liên quan. **Nên chụp lại sau khi chốt nguồn tin** (mục 0, việc 5): emulator Pixel 7 cho đúng 1080 x 2400, vừa chuẩn Play. Nên có ảnh về: danh sách tin, chi tiết tóm tắt 30 giây, bài liên quan, chuyên mục Chuyện lạ, cài đặt.
 
 ---
 
-## 📝 3. NỘI DUNG HIỂN THỊ TRÊN CỬA HÀNG (MAIN STORE LISTING)
+## 3. Nội dung cửa hàng (tiếng Việt, ngôn ngữ mặc định `vi`)
 
-### Tên ứng dụng (App name) (Tối đa 30 ký tự)
+### Tên ứng dụng (tối đa 30 ký tự)
 ```text
 MaNews - Đọc Báo Thông Minh
 ```
 
-### Mô tả ngắn (Short description) (Tối đa 80 ký tự)
+### Mô tả ngắn (tối đa 80 ký tự)
 ```text
-Đọc báo thông minh, nắm trọn ý chính trong 30 giây với các điểm tóm tắt cô đọng.
+Nắm ý chính của tin trong 30 giây, đọc bài gốc khi muốn đọc kỹ.
 ```
 
-### Mô tả đầy đủ (Full description) (Tối đa 4000 ký tự)
+### Mô tả đầy đủ (tối đa 4000 ký tự)
 ```text
-MaNews là ứng dụng đọc tin tức hiện đại được thiết kế giúp bạn tiết kiệm thời gian, nắm bắt dòng chảy tin tức quan trọng nhất chỉ trong 30 giây mà không bị quá tải thông tin.
+MaNews giúp bạn nắm ý chính của tin tức trong khoảng 30 giây, rồi mở bài gốc trên trang của báo khi muốn đọc kỹ.
 
-CÁC TÍNH NĂNG NỔI BẬT:
-⚡ Tóm tắt 30 giây: Tự động trích xuất các ý chính (key takeaways) của mỗi bài báo, giúp bạn nắm ngay cốt lõi sự việc.
-🔍 Nổi bật số liệu & trích dẫn: Tự động phát hiện và đánh dấu các câu chứa con số quan trọng, dữ liệu tài chính và phát biểu trọng tâm.
-🌐 Tin tức song ngữ: Đọc tin quốc tế chọn lọc với bản dịch tiếng Việt chuẩn xác kèm khả năng chạm để xem đối chiếu ngôn ngữ gốc.
-📰 Đọc bài gốc tiện lợi: Mở bài viết gốc nhanh chóng và an toàn qua trình duyệt Chrome Custom Tabs để ủng hộ lượt truy cập cho các tòa soạn báo.
-📡 Đọc offline mượt mà: Tự động lưu bản tóm tắt giúp bạn đọc tin ngay cả khi kết nối mạng chập chờn.
-🎛️ Bố cục linh hoạt: Dễ dàng chuyển đổi giữa dạng Danh sách chi tiết và Lưới 2 cột hiện đại, hỗ trợ Dark Mode và tùy chỉnh cỡ chữ.
-🛡️ Tôn trọng bản quyền & Không quảng cáo rác: Chỉ trích đoạn ngắn dưới 25% nội dung gốc theo nguyên tắc Fair Use, luôn ghi rõ nguồn tin báo chí.
+TÍNH NĂNG
+• Tóm tắt 30 giây: các ý chính của mỗi bài, chọn tự động từ chính câu văn của báo.
+• Điểm nhấn: đánh dấu câu có số liệu, câu trích dẫn và câu mở đầu để bạn lướt nhanh.
+• Nhiều chuyên mục: Thời sự, Thế giới, Kinh tế, Công nghệ, Thể thao, Giải trí, Sức khỏe và Chuyện lạ.
+• Bài liên quan: xem các báo khác đưa cùng một tin và các bài cùng chủ đề ngay trong trang chi tiết.
+• Tin quốc tế bằng tiếng Việt: bản dịch do AI thực hiện, có thể có sai sót; chạm để xem câu gốc đối chiếu.
+• Lưu bài để đọc sau, đọc lại khi mất mạng.
+• Giao diện sáng và tối, đổi cỡ chữ, xem dạng danh sách hoặc lưới.
 
-CAM KẾT QUYỀN RIÊNG TƯ:
-- Không cần đăng ký hay tạo tài khoản.
-- Không thu thập vị trí hay thông tin cá nhân.
-- Tải và đọc tin tức hoàn toàn miễn phí.
+MINH BẠCH NGUỒN TIN
+• Mỗi bài ghi rõ tên báo và có nút "Đọc bài gốc" dẫn tới trang của tòa soạn. Bản quyền thuộc về các tòa soạn.
+• MaNews chỉ hiển thị vài câu chính của mỗi bài, không hiển thị toàn văn.
+• Nội dung được cập nhật liên tục trong ngày.
 
-Mọi góp ý hoặc phản hồi, xin vui lòng gửi email về: mahung09.12@gmail.com
+QUYỀN RIÊNG TƯ
+• Không cần tài khoản, không quảng cáo, không theo dõi vị trí.
+• Bài đã lưu và cài đặt chỉ nằm trên máy của bạn.
+• Chủ sở hữu nội dung có thể yêu cầu gỡ bài qua email liên hệ trong phần Cài đặt và Giới thiệu.
+
+Góp ý và yêu cầu gỡ nội dung: mahung09.12@gmail.com
+```
+
+> Đã bỏ các câu không đúng sự thật hoặc rủi ro của bản cũ: "dịch chuẩn xác" (bản dịch AI có thể sai), "Fair Use" (khái niệm của luật Mỹ, không phải căn cứ ở Việt Nam), và danh sách tên báo cụ thể (chỉ nêu khi đã có đồng ý của từng báo). Khi chốt nguồn, có thể thêm một dòng "Nguồn tin: ..." chỉ gồm các báo đã được phép.
+
+### Ghi chú phát hành (release notes) cho 1.1.0
+```text
+• Thêm chuyên mục Chuyện lạ.
+• Trang chi tiết có mục Bài liên quan và các báo khác cùng đưa tin.
+• Ghi rõ bản dịch do AI thực hiện; thêm mục Nội dung tự động và AI trong phần Giới thiệu.
+• Tự dọn bộ nhớ tin cũ (không xóa bài đã lưu), cải thiện hiệu năng và độ ổn định.
 ```
 
 ---
 
-## 🔒 4. CHÍNH SÁCH QUYỀN RIÊNG TƯ (PRIVACY POLICY URL)
+## 4. Chính sách quyền riêng tư
 
-* **URL nhập vào Google Play Console:**
+* **Địa chỉ nhập vào Play Console (bắt buộc, công khai, không phải PDF):**
   ```text
   https://manews-api.mahung09-12.workers.dev/privacy
   ```
-  *(Đã được triển khai trên Cloudflare Workers, trả về văn bản chính sách bảo mật chi tiết, chuẩn GDPR/Google Play).*
+* Bản gốc để chỉnh sửa: `PRIVACY_POLICY.md` ở thư mục gốc; trang trên Worker nằm trong `api/src/index.ts`. **Hai nơi phải khớp nhau**, sửa một nơi thì sửa nơi kia và deploy lại Worker.
+* Bản 13/11/2026 đã nói rõ: máy chủ Cloudflare và địa chỉ IP, dịch AI, dịch trên máy (ML Kit), sao lưu của Android, lưu 3 ngày, cách yêu cầu gỡ nội dung.
+* Ứng dụng đã có liên kết tới chính sách trong màn Giới thiệu (Google yêu cầu phải có trong ứng dụng).
 
 ---
 
-## 📋 5. CÂU HỎI & KHAI BÁO BẮT BUỘC (APP CONTENT DECLARATIONS)
+## 5. Khai báo nội dung ứng dụng (Policy > App content)
 
-Khi vào Google Play Console > mục **Policy and programs** > **App content**, bạn điền theo từng mục sau:
+### A. Ứng dụng tin tức (News apps)
+Google yêu cầu ứng dụng tin tức tự khai báo và đáp ứng: ghi nguồn của từng bài (nhà xuất bản hoặc tác giả gốc), cập nhật nội dung thường xuyên, có thông tin liên hệ rõ ràng và dễ thấy trong ứng dụng, nêu nguồn xuất bản với nội dung của bên thứ ba (ứng dụng tổng hợp), và không lấy tiếp thị liên kết hay quảng cáo làm mục đích chính.
+* Khai: **Có, là ứng dụng tin tức.**
+* Đáp ứng trong ứng dụng: tên báo trên mỗi bài, nút "Đọc bài gốc", cập nhật mỗi 15 đến 30 phút, email liên hệ trong màn Giới thiệu.
+* **Việc nên làm thêm:** màn Giới thiệu nên liệt kê **danh sách tên các báo** đang được dùng (để đáp ứng "nêu nguồn xuất bản"). Chưa làm vì phụ thuộc quyết định nguồn tin (mục 0, việc 1).
 
-### A. Ứng dụng tin tức (News Apps)
-* **Is your app a news app?** $\rightarrow$ Chọn **Yes (Có)**.
-* **Chứng minh nguồn gốc & Thông tin liên hệ:**
-  - Email hỗ trợ: `mahung09.12@gmail.com`
-  - Mô tả nguồn tin: Ứng dụng trích xuất tiêu đề và tóm tắt ngắn từ các nguồn báo chí chính thống uy tín (VnExpress, Tuổi Trẻ, BBC, TechCrunch...), luôn ghi rõ tên cơ quan báo chí và cung cấp đường link trực tiếp để người dùng mở đọc toàn văn bài viết gốc trên website của tòa soạn theo nguyên tắc Fair Use.
+### B. An toàn dữ liệu (Data safety)
+Biểu mẫu bắt buộc ngay cả khi không thu thập dữ liệu.
 
-### B. An toàn dữ liệu (Data Safety)
-* **Does your app collect or share any of the required user data types?** $\rightarrow$ Chọn **No (Không)**.
-* Lý do: Toàn bộ tùy chọn (bài đã lưu, bài đã đọc, kích thước chữ, theme) chỉ lưu trong bộ nhớ cục bộ (Jetpack DataStore) trên thiết bị của người dùng, không truyền về máy chủ ngoài nội dung GET tin tức công khai.
+| Câu hỏi | Trả lời đề xuất | Lý do |
+| :--- | :--- | :--- |
+| Ứng dụng có thu thập hoặc chia sẻ loại dữ liệu người dùng nào không? | **Không** | Không có tài khoản, không có phân tích hay quảng cáo; bài đã lưu và cài đặt chỉ nằm trên máy |
+| Dữ liệu có mã hóa khi truyền không? | **Có** | Toàn bộ qua HTTPS |
+| Người dùng có thể yêu cầu xóa dữ liệu không? | Không áp dụng | Không thu thập dữ liệu người dùng |
 
-### C. Quảng cáo (Ads)
-* **Does your app contain ads?** $\rightarrow$ Chọn **No (Không có quảng cáo)**.
+Hai điểm cần bạn tự cân nhắc trước khi chọn "Không" (**chưa xác minh được trong phiên này**):
+1. **Địa chỉ IP trong yêu cầu mạng.** Google cho phép không khai dữ liệu chỉ xử lý tạm thời, không ghi lại. Máy chủ MaNews không lưu IP (đã kiểm tra trong mã Worker), nhưng hạ tầng Cloudflare có nhật ký của riêng họ. Nếu sau này thêm nhật ký hay phân tích thì phải khai lại.
+2. **ML Kit (dịch trên máy) của Google.** Hãy đọc trang "Data disclosure" của ML Kit Translation và đối chiếu trước khi bấm "Không".
 
-### D. Truy cập ứng dụng (App Access)
-* Chọn: **All functionality is available without special access** (Tất cả tính năng đều dùng được không cần đăng nhập hay mật khẩu).
+### C. Các khai báo khác
 
-### E. Đối tượng mục tiêu và nội dung (Target Audience and Content)
-* **Độ tuổi mục tiêu (Target age groups):** Chọn **18 and over (Từ 18 tuổi trở lên)** (khuyến nghị cho app tin tức để tránh các thủ tục phức tạp về chính sách trẻ em / Families Policy).
-* **Could your app appeal to children?** $\rightarrow$ Chọn **No (Không)**.
+| Mục | Trả lời |
+| :--- | :--- |
+| Quảng cáo | **Không có quảng cáo** |
+| Mã quảng cáo (Advertising ID) | **Không dùng** (ứng dụng không dùng và không khai quyền liên quan) |
+| Truy cập ứng dụng | Mọi chức năng dùng được không cần đăng nhập |
+| Đối tượng mục tiêu | **18 tuổi trở lên**; không thu hút trẻ em |
+| Ứng dụng chính phủ, tài chính, sức khỏe, VPN | Không |
+| Quyền nhạy cảm (vị trí, SMS, danh bạ...) | Không dùng |
 
-### F. Phân loại nội dung (Content Rating / IARC Questionnaire)
-* Thể loại: **News / Aggregator (Tin tức / Tổng hợp tin)**.
-* Trả lời bảng câu hỏi trắc nghiệm:
-  - Bạo lực, khiêu dâm, cờ bạc: **Không**.
-  - Chia sẻ vị trí địa lý của người dùng: **Không**.
-  - Mua hàng bằng tiền thật trong app: **Không**.
-  - Cho phép người dùng tương tác, chat với nhau: **Không**.
-* Kết quả: Được cấp chứng nhận nhãn **PEGI 3 / Everyone (Mọi lứa tuổi)**.
+### D. Xếp hạng nội dung (IARC)
+Trả lời **trung thực theo nội dung thật**: ứng dụng tổng hợp tin tức nên có thể hiển thị tin về tội phạm, tai nạn, xung đột; không có nội dung do người dùng tạo; không mua hàng trong ứng dụng; không chia sẻ vị trí. Nhãn xếp hạng do bảng câu hỏi quyết định, **không nên đoán trước** (bản cũ ghi sẵn "PEGI 3" là chưa có căn cứ). Với ứng dụng tin tức, kết quả thường cao hơn mức dành cho mọi lứa tuổi.
 
 ---
 
-## 🚀 6. HƯỚNG DẪN TỪNG BƯỚC ĐƯA LÊN STORE (STEP-BY-STEP SUBMISSION)
+## 6. Các bước đưa lên Google Play
 
-### Bước 1: Tạo ứng dụng mới trên Google Play Console
-1. Truy cập [Google Play Console](https://play.google.com/console).
-2. Nhấn nút **Create app (Tạo ứng dụng)**.
-3. Điền các trường:
-   - App name: `MaNews - Đọc Báo Thông Minh`
-   - Default language: `Vietnamese (Tiếng Việt) - vi`
-   - App or game: `App`
-   - Free or paid: `Free`
-   - Tích chọn đồng ý các điều khoản chính sách của Google. Nhấn **Create app**.
+1. **Tạo ứng dụng** trong Play Console: tên `MaNews - Đọc Báo Thông Minh`, ngôn ngữ mặc định Tiếng Việt, loại Ứng dụng, Miễn phí.
+2. **Trang thông tin cửa hàng:** dán nội dung mục 3, tải đồ họa mục 2.
+3. **Nội dung ứng dụng:** làm lần lượt mục 4 và mục 5 (chính sách quyền riêng tư, tin tức, an toàn dữ liệu, quảng cáo, truy cập, đối tượng, xếp hạng).
+4. **Kiểm thử kín (Closed testing):** vào Testing > Closed testing, tạo bản phát hành, tải `app-release.aab`, tên bản `1.1.0 (2)`, dán ghi chú ở mục 3.
+5. **Tester:** theo trang trợ giúp chính thức của Google (đọc ngày 13/11/2026), **tài khoản cá nhân tạo sau 13/11/2023** phải chạy kiểm thử kín với **ít nhất 12 tester đã tham gia liên tục ít nhất 14 ngày** rồi mới được xin quyền phát hành chính thức (file cũ ghi 20 tester là không còn đúng). Tester rút ra giữa chừng thì không được tính; nếu rút ra rồi vào lại thì 14 ngày phải liên tục. Google thường duyệt đơn trong tối đa 7 ngày. Nếu tài khoản của bạn tạo **trước** ngày đó, Console sẽ cho biết có phải làm bước này không (trang không nói rõ).
+6. **Xin quyền phát hành chính thức** khi đủ điều kiện, rồi tạo bản Production.
 
-### Bước 2: Thiết lập trang thông tin cửa hàng (Store Listing)
-1. Vào mục **Grow** > **Store presence** > **Main store listing**.
-2. Dán nội dung ở **Mục 3** (Tên, Mô tả ngắn, Mô tả đầy đủ).
-3. Tải lên các ảnh ở **Mục 2**:
-   - App Icon: `store_assets/icon_512x512.png`
-   - Feature Graphic: `store_assets/feature_graphic_1024x500.png`
-   - Phone Screenshots: 4 ảnh trong `store_assets/screenshot_*.png`.
-4. Nhấn **Save (Lưu)**.
+---
 
-### Bước 3: Hoàn thành mục App Content
-1. Vào mục **Policy and programs** > **App content**.
-2. Lần lượt hoàn thành các mục theo hướng dẫn ở **Mục 5** (Privacy policy, Ads, App access, Content rating, Target audience, News apps, Data safety).
+## 7. Sau khi phát hành
 
-### Bước 4: Tải tệp AAB lên Closed Testing (Thử nghiệm kín)
-*(Nếu là tài khoản nhà phát triển cá nhân đăng ký sau tháng 11/2023, Google bắt buộc qua vòng Closed Testing với 20 tester trong 14 ngày).*
-1. Vào mục **Testing** > **Closed testing**.
-2. Chọn đường đua mặc định (Alpha / Closed testing), nhấn **Create new release**.
-3. Kéo thả tệp:
-   `d:\MaNews\android\app\build\outputs\bundle\release\app-release.aab`
-4. Release name: `1.0.0 (1)`
-5. Release notes (Ghi chú phát hành):
-   ```text
-   - Ra mắt phiên bản đầu tiên của MaNews.
-   - Tính năng tóm tắt 30 giây, đánh dấu số liệu quan trọng và đọc tin tức song ngữ.
-   ```
-6. Nhấn **Next** $\rightarrow$ **Save** $\rightarrow$ **Review release** $\rightarrow$ **Start rollout to Closed testing**.
+* Theo dõi qua Telegram: báo cáo sáng 07:00 và cảnh báo ngừng nạp bài (xem `docs/huong-dan-telegram-bot.md`).
+* Khi có yêu cầu gỡ nội dung: `/find <link bài gốc>` rồi `/hide` hoặc `/delete` trong bot; gỡ cả nguồn bằng cách đặt `is_active = 0`.
+* Mỗi bản cập nhật: tăng `versionCode`, build lại, tải lên, và nhớ rằng từ 31/8/2026 mọi bản cập nhật phải nhắm `targetSdk` 36 trở lên.
 
-### Bước 5: Thêm 20 Tester & Giữ 14 Ngày
-1. Trong mục Closed testing, mở tab **Testers**.
-2. Tạo Email List hoặc thêm đường link Google Group chứa danh sách email của 20 tester.
-3. Sao chép liên kết tham gia thử nghiệm (Opt-in link: dạng web hoặc dạng Play Store trên Android).
-4. Gửi link cho 20 người tham gia tải ứng dụng và giữ cài đặt trên máy trong 14 ngày.
-5. Sau 14 ngày, nút **Apply for production (Đăng ký cấp quyền phát hành chính thức)** trên Dashboard sẽ sáng lên. Bạn gửi đơn và Google sẽ kích hoạt đường đua Production đưa ứng dụng lên toàn cầu!
+---
+
+## Nguồn tham khảo (đã đọc ngày 13/11/2026)
+* Yêu cầu API đích: https://developer.android.com/google/play/requirements/target-sdk
+* Yêu cầu kiểm thử kín: https://support.google.com/googleplay/android-developer/answer/14151465
+* Quy định ứng dụng tin tức: https://support.google.com/googleplay/android-developer/answer/9935326
+* Biểu mẫu An toàn dữ liệu: https://support.google.com/googleplay/android-developer/answer/10787469
+* Dữ liệu người dùng và chính sách quyền riêng tư: https://support.google.com/googleplay/android-developer/answer/9888076
+
+Chưa đọc được: trang yêu cầu chi tiết cho ứng dụng tin tức (`answer/10523915`) và bảng câu hỏi xếp hạng nội dung. Hãy đối chiếu khi làm trong Console.

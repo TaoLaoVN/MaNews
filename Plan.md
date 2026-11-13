@@ -177,15 +177,21 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * **Yêu cầu pháp lý:** Nghị định 13/2023/NĐ-CP (đồng ý rõ ràng, thông báo mục đích, hồ sơ đánh giá tác động khi cần); Google Play yêu cầu khai báo Data Safety và chức năng xóa tài khoản trong app kèm liên kết xóa trên web.
 * **Quyết định:** bản phát hành đầu **không** có đăng nhập, để hồ sơ Play Store đơn giản và lên sàn sớm.
 
-### H9. Phát hành bản đầu lên Google Play — **Chưa làm**
-* **Mục tiêu:** phát hành ở Việt Nam với các nguồn đã kiểm tra điều khoản.
-* **Việc cần làm:**
-  * Chính sách quyền riêng tư (đã có trang `/privacy` trên Worker, cần rà lại khi thêm FCM), khai báo app tin tức, ghi rõ nguồn từng bài, trang Giới thiệu có thông tin liên hệ.
-  * Chỉ phân phối ở Việt Nam.
-  * Xếp hạng độ tuổi: điều khoản Meta yêu cầu người dùng cuối từ 18 tuổi, cần cân nhắc nếu dùng Muse.
-  * Thử quy trình gỡ nguồn: tắt `is_active`, xác nhận bài biến mất khỏi API và khỏi app.
-  * Nếu tài khoản developer yêu cầu, qua kênh kiểm thử kín trước.
-* **Điều kiện xong:** app công khai, quy trình gỡ nguồn đã thử thành công, mọi nguồn trong app có kết luận điều khoản (H4).
+### H9. Phát hành bản đầu lên Google Play — **Hồ sơ và bản release xong (13/11/2026); chờ quyết định nguồn tin và việc của bạn**
+* **Mục tiêu:** phát hành ở Việt Nam với các nguồn đã được phép.
+* **Đã làm:**
+  * Nâng `compileSdk` và `targetSdk` lên **36** (Google yêu cầu từ 31/8/2026, đã đối chiếu trên trang chính thức), `versionCode 2 / 1.1.0`. Build được AAB (31 MB) và APK ký bằng khóa phát hành; đã thử bản release (R8) trên emulator: tải feed, bài liên quan, đọc lại khi tắt mạng, không lỗi.
+  * Viết lại bộ hồ sơ `store_assets/STORE_LISTING.md`: nội dung cửa hàng (bỏ "dịch chuẩn xác", "Fair Use"), ghi chú phát hành, khai báo tin tức, An toàn dữ liệu, quảng cáo, xếp hạng, các bước tải lên, và danh sách việc phải xong trước khi phát hành.
+  * Cập nhật chính sách quyền riêng tư (`PRIVACY_POLICY.md` và trang `/privacy` của Worker): máy chủ Cloudflare và IP, dịch AI, ML Kit, sao lưu Android, lưu 3 ngày, cách yêu cầu gỡ nội dung.
+* **Điều kiện chặn (cần bạn):**
+  1. **Quyết định nguồn tin** theo `docs/nguon-dieu-khoan.md` (H4). Không nên phát hành công khai khi BBC, TechCrunch, Lenta, Meduza còn bật.
+  2. Deploy backend để trang `/privacy` bản mới hiện ra trước khi nộp.
+  3. Chụp lại ảnh màn hình sau khi chốt nguồn, thêm danh sách tên báo vào màn Giới thiệu (yêu cầu "nêu nguồn xuất bản" của ứng dụng tin tức).
+  4. **Kiểm thử kín:** tài khoản cá nhân tạo sau 13/11/2023 cần **12 tester trong 14 ngày liên tục** trước khi xin quyền phát hành chính thức (Google duyệt tối đa khoảng 7 ngày). Kiểm tra trong Console xem tài khoản của bạn có phải làm không.
+  5. Điền An toàn dữ liệu: cân nhắc hai điểm ghi trong hồ sơ (IP qua Cloudflare, ML Kit) trước khi chọn "Không thu thập".
+* **Chưa xác minh:** bảng câu hỏi xếp hạng nội dung và trang yêu cầu chi tiết cho ứng dụng tin tức của Google (chưa đọc được); thử riêng việc lưu một bài rồi nâng cấp từ bản cũ.
+* **Việc khác còn lại trước phát hành:** thử quy trình gỡ nguồn (tắt `is_active`, bài biến mất khỏi API và khỏi app).
+* **Điều kiện xong:** app công khai, mọi nguồn có quyết định, quy trình gỡ nguồn đã thử.
 
 ### H10. Nhãn "Dịch/tóm tắt bởi AI" trong app — **Xong code** (chờ phát hành app)
 * **Mục tiêu:** minh bạch nội dung do AI tạo, đáp ứng điều khoản của nhà cung cấp AI và hồ sơ Play Store.
@@ -278,7 +284,7 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * [x] Đọc điều khoản từng nguồn (H4, 13/11/2026). [ ] Quyết định giữ hoặc tắt từng nguồn.
 * [x] Nhãn AI trong app (H10, code xong).
 * [ ] Thử quy trình gỡ nguồn (H9).
-* [ ] Hồ sơ Play Store và phát hành (H9).
+* [x] Hồ sơ Play Store, bản release và chính sách quyền riêng tư (H9). [ ] Phát hành (chờ quyết định nguồn tin, kiểm thử kín).
 
 ### Sau phát hành
 * Thông báo đẩy theo chuyên mục và bản tin sáng (H7), lệnh điều khiển Telegram (H6 tầng 3).
@@ -315,3 +321,4 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 | 13/11/2026 | Đã đọc điều khoản 9 nguồn; ngoại ngữ cấm hoặc cần phép, trong nước cần văn bản đồng ý; chờ chủ dự án quyết định |
 | 13/11/2026 | Bot Telegram quản trị bài đã hoạt động trên môi trường thật |
 | 13/11/2026 | Giám sát qua Telegram chạy trong Worker (độc lập với VPS): báo cáo sáng 07:00 và cảnh báo ngừng nạp bài |
+| 13/11/2026 | Nâng targetSdk lên 36 và phiên bản 1.1.0 (2) theo yêu cầu của Google Play; hồ sơ Play Store và chính sách quyền riêng tư viết lại cho đúng thực tế |

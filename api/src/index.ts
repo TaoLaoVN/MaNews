@@ -917,29 +917,36 @@ export default {
 <body>
   <h1>Chính Sách Quyền Riêng Tư (Privacy Policy)</h1>
   <p><strong>Ứng dụng:</strong> MaNews - Đọc Báo Thông Minh</p>
-  <p><strong>Cập nhật lần cuối:</strong> 10/11/2026</p>
+  <p><strong>Cập nhật lần cuối:</strong> 13/11/2026</p>
   
   <h2>1. Mục đích và Phạm vi</h2>
   <p>MaNews là ứng dụng tổng hợp tin tức và tóm tắt thông minh. Chúng tôi tôn trọng quyền riêng tư của người dùng và cam kết bảo vệ dữ liệu cá nhân theo đúng các chính sách của Google Play.</p>
 
   <h2>2. Dữ liệu chúng tôi thu thập</h2>
-  <p>MaNews <strong>KHÔNG</strong> thu thập bất kỳ thông tin nhận dạng cá nhân nào:</p>
+  <p>MaNews <strong>KHÔNG</strong> thu thập thông tin nhận dạng cá nhân của người dùng:</p>
   <ul>
-    <li><strong>Không yêu cầu đăng ký tài khoản:</strong> Bạn có thể sử dụng toàn bộ tính năng mà không cần đăng nhập hay cung cấp email/số điện thoại.</li>
-    <li><strong>Không theo dõi vị trí:</strong> Ứng dụng không yêu cầu quyền GPS hay vị trí thiết bị.</li>
-    <li><strong>Không truy cập danh bạ, ảnh hay tệp cá nhân:</strong> Ứng dụng chỉ sử dụng quyền truy cập Internet để tải nội dung tin tức từ máy chủ.</li>
+    <li><strong>Không yêu cầu tài khoản:</strong> bạn dùng toàn bộ tính năng mà không cần đăng nhập hay cung cấp email, số điện thoại.</li>
+    <li><strong>Không theo dõi vị trí:</strong> ứng dụng không yêu cầu quyền GPS hay vị trí thiết bị.</li>
+    <li><strong>Không truy cập danh bạ, ảnh hay tệp cá nhân.</strong> Ứng dụng chỉ dùng quyền truy cập Internet và xem trạng thái mạng để tải tin.</li>
+    <li><strong>Không quảng cáo, không dùng mã quảng cáo (Advertising ID)</strong> và không tích hợp SDK theo dõi hành vi của bên thứ ba.</li>
   </ul>
-
-  <h2>3. Lưu trữ dữ liệu cục bộ trên thiết bị</h2>
-  <p>Ứng dụng chỉ sử dụng bộ nhớ đệm cục bộ (Room SQLite Database) trên thiết bị của bạn nhằm lưu trữ tạm các bản tóm tắt bài viết để bạn có thể đọc khi mất kết nối mạng. Bạn có thể xóa dữ liệu này bất cứ lúc nào bằng cách xóa bộ nhớ đệm (Cache) của ứng dụng trong phần Cài đặt thiết bị.</p>
-
-  <h2>4. Bản quyền và Liên kết bên ngoài</h2>
-  <p>MaNews chỉ hiển thị các câu tóm tắt (takeaways) và câu trích dẫn nổi bật (dưới 25% dung lượng bài báo). Khi bạn bấm "Đọc bài gốc", ứng dụng sẽ mở trang web của tòa soạn báo tương ứng qua trình duyệt (Chrome Custom Tabs). Việc bạn tương tác trên trang web của tòa soạn sẽ tuân theo chính sách quyền riêng tư của chính cơ quan báo chí đó.</p>
-
-  <h2>5. Quyền trẻ em</h2>
+  <h2>3. Máy chủ và yêu cầu mạng</h2>
+  <p>Để tải tin, ứng dụng gửi yêu cầu HTTPS tới máy chủ MaNews chạy trên nền tảng Cloudflare. Như mọi dịch vụ Internet, hạ tầng Cloudflare xử lý địa chỉ IP và thông tin kỹ thuật của yêu cầu để chuyển dữ liệu và chống lạm dụng, theo chính sách của Cloudflare. <strong>Máy chủ MaNews không lưu địa chỉ IP hay mã định danh thiết bị của bạn</strong> và không dùng chúng để nhận diện hay theo dõi bạn. Máy chủ chỉ lưu bản tóm tắt các bài báo công khai, <strong>trong 3 ngày</strong> rồi tự xóa.</p>
+  <h2>4. Lưu trữ trên thiết bị của bạn</h2>
+  <p>Ứng dụng dùng bộ nhớ trên máy (cơ sở dữ liệu cục bộ và tùy chọn) để lưu tạm các bản tóm tắt giúp đọc khi mất mạng, danh sách bài đã lưu và cài đặt giao diện (chế độ tối, cỡ chữ, ngôn ngữ hiển thị). Các dữ liệu này <strong>chỉ nằm trên máy bạn</strong> và không được gửi cho chúng tôi. Bạn xóa chúng bằng cách xóa dữ liệu ứng dụng trong Cài đặt của Android. Nếu bạn bật sao lưu của Android, hệ điều hành có thể sao lưu dữ liệu ứng dụng vào tài khoản Google của bạn; chúng tôi không truy cập dữ liệu đó.</p>
+  <h2>5. Dịch tự động và nội dung do AI tạo</h2>
+  <ul>
+    <li><strong>Tin trong nước:</strong> các ý chính và câu nổi bật được chọn tự động bằng thuật toán, giữ nguyên văn câu của báo, không dùng AI viết lại.</li>
+    <li><strong>Tin quốc tế:</strong> bản dịch tiếng Việt do mô hình AI thực hiện trên máy chủ của chúng tôi từ nội dung bài báo công khai; quá trình này không dùng dữ liệu của bạn. Bản dịch có thể có sai sót, vì vậy ứng dụng ghi rõ và luôn cho xem câu gốc cùng liên kết tới bài đầy đủ.</li>
+    <li><strong>Dịch trên máy:</strong> khi chưa có bản dịch từ máy chủ, ứng dụng có thể dùng tính năng dịch trên thiết bị của Google (ML Kit). Gói ngôn ngữ được tải về qua dịch vụ Google Play, việc dịch xảy ra trên máy bạn và nội dung không được gửi cho chúng tôi.</li>
+  </ul>
+  <h2>6. Bản quyền, nguồn tin và liên kết bên ngoài</h2>
+  <p>MaNews chỉ hiển thị vài câu chính của mỗi bài (tối đa 8 câu và không quá 25% số câu của bài), luôn ghi rõ tên báo và có liên kết tới bài gốc. Bản quyền thuộc về các tòa soạn. Khi bạn bấm "Đọc bài gốc", ứng dụng mở trang web của tòa soạn và việc bạn tương tác ở đó tuân theo chính sách riêng của họ.</p>
+  <p><strong>Yêu cầu gỡ nội dung:</strong> chủ sở hữu nội dung có thể yêu cầu gỡ một bài hoặc cả nguồn bằng email bên dưới. Chúng tôi xử lý trong vòng 24 giờ; bài bị gỡ biến mất khỏi ứng dụng trong vài phút và khỏi bộ nhớ trên máy người dùng ở lần làm mới tin kế tiếp.</p>
+  <h2>7. Quyền trẻ em</h2>
   <p>Ứng dụng của chúng tôi không hướng đến đối tượng trẻ em dưới 13 tuổi và không cố ý thu thập dữ liệu cá nhân của trẻ em.</p>
 
-  <h2>6. Yêu cầu hỗ trợ và Liên hệ</h2>
+  <h2>8. Yêu cầu hỗ trợ và Liên hệ</h2>
   <div class="contact-box">
     <p>Nếu bạn có bất kỳ câu hỏi nào về chính sách quyền riêng tư hoặc muốn gửi yêu cầu khiếu nại bản quyền/gỡ nguồn tin, xin vui lòng liên hệ:</p>
     <p><strong>Nhà phát triển:</strong> MaNews Team</p>
