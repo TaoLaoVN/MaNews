@@ -62,7 +62,8 @@ SOURCES = {
             "the-thao": "https://vnexpress.net/rss/the-thao.rss",
             "giai-tri": "https://vnexpress.net/rss/giai-tri.rss",
             "suc-khoe": "https://vnexpress.net/rss/suc-khoe.rss",
-            "chuyen-la": "https://vnexpress.net/rss/chuyen-la.rss",
+            # (rss/chuyen-la.rss is a dead feed: its newest item dates from 2020. "Cuộc sống đó đây" is the live section)
+            "chuyen-la": "https://vnexpress.net/rss/cuoc-song-do-day.rss",
         }
     },
     "tuoitre": {
