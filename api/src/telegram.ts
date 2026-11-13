@@ -15,7 +15,7 @@ import {
   isValidArticleId,
   moderateArticle,
 } from './moderation.ts';
-import { buildReportText, buildStatusText, healthSummary } from './monitor.ts';
+import { buildReportText, buildStatusText, callTelegram, healthSummary } from './monitor.ts';
 
 export interface TelegramUpdate {
   message?: {
@@ -29,6 +29,8 @@ export interface TelegramReply {
   chat_id: number | string;
   text: string;
   disable_web_page_preview: boolean;
+  /** The quick-command keyboard shown under the chat box. */
+  reply_markup: typeof QUICK_KEYBOARD;
 }
 
 const MAX_IDS = 10;
@@ -41,12 +43,59 @@ export const HELP_TEXT = [
   '/hide <id> [id...] : ẩn bài (khôi phục được bằng /unhide)',
   '/unhide <id> [id...] : bỏ ẩn',
   '/delete <id> [id...] : xóa hẳn (KHÔNG khôi phục được)',
+  '/menu : hiện lại bàn phím lệnh nhanh và cập nhật menu lệnh',
   '/status : tình trạng dữ liệu: số bài theo từng nguồn, bài chưa dịch theo nguồn, giờ nạp gần nhất (giờ VN)',
   '/report : báo cáo sáng ngay bây giờ',
   '/health : hệ thống có đang nạp bài không',
   '',
   `Một lệnh nhận tối đa ${MAX_IDS} id. Bài biến mất khỏi app sau tối đa vài phút (cache) và khỏi bộ nhớ máy người dùng ở lần làm mới tiếp theo.`,
 ].join('\n');
+
+/**
+ * Quick-command keyboard: buttons under the chat box for the commands that need no argument. Pressing one sends its
+ * label as an ordinary message, which BUTTON_COMMANDS turns back into the command. Hide/delete are deliberately not
+ * buttons: they need an article id and delete cannot be undone.
+ */
+export const QUICK_KEYBOARD = {
+  keyboard: [
+    [{ text: '📊 Tình trạng' }, { text: '📰 Báo cáo' }],
+    [{ text: '🩺 Hệ thống' }, { text: '🔎 Tìm bài' }],
+    [{ text: '❓ Trợ giúp' }],
+  ],
+  resize_keyboard: true,
+  is_persistent: true,
+  input_field_placeholder: 'Chọn lệnh nhanh, hoặc gõ /find /hide /delete ...',
+};
+
+const BUTTON_COMMANDS: Record<string, string> = {
+  'tình trạng': 'status',
+  'báo cáo': 'report',
+  'hệ thống': 'health',
+  'tìm bài': 'find',
+  'trợ giúp': 'help',
+};
+
+/** Menu shown when the admin types "/": every command with a short description. */
+export const BOT_COMMANDS = [
+  { command: 'find', description: 'Tìm bài theo từ khóa hoặc link bài báo' },
+  { command: 'article', description: 'Xem thông tin một bài theo ID' },
+  { command: 'hide', description: 'Ẩn bài (khôi phục được)' },
+  { command: 'unhide', description: 'Bỏ ẩn bài' },
+  { command: 'delete', description: 'Xóa hẳn bài (không khôi phục được)' },
+  { command: 'status', description: 'Tình trạng dữ liệu theo từng nguồn' },
+  { command: 'report', description: 'Báo cáo sáng ngay bây giờ' },
+  { command: 'health', description: 'Hệ thống có đang nạp bài không' },
+  { command: 'menu', description: 'Hiện lại bàn phím lệnh nhanh' },
+  { command: 'help', description: 'Danh sách lệnh' },
+];
+
+/** A keyboard button label ("📊 Tình trạng") as the command it stands for, or null. */
+export function buttonCommand(text: string | undefined): { cmd: string; args: string[] } | null {
+  if (!text) return null;
+  const label = text.replace(/^[^\p{L}\p{N}]+/u, '').trim().toLowerCase(); // drop the leading emoji
+  const cmd = BUTTON_COMMANDS[label];
+  return cmd ? { cmd, args: [] } : null;
+}
 
 export function parseCommand(text: string | undefined): { cmd: string; args: string[] } | null {
   if (!text || text[0] !== '/') return null;
@@ -94,7 +143,7 @@ async function runModeration(env: Env, action: ModerationAction, ids: string[]):
 }
 
 async function answer(update: TelegramUpdate, env: Env): Promise<string | null> {
-  const parsed = parseCommand(update.message?.text);
+  const parsed = parseCommand(update.message?.text) ?? buttonCommand(update.message?.text);
   if (!parsed) return null; // ordinary chat text: stay silent
   const { cmd, args } = parsed;
 
@@ -102,6 +151,14 @@ async function answer(update: TelegramUpdate, env: Env): Promise<string | null> 
     case 'start':
     case 'help':
       return HELP_TEXT;
+
+    case 'menu': {
+      // The keyboard comes with every reply. Here the "/" menu is registered too (needs the stored bot token).
+      const r = await callTelegram(env, 'setMyCommands', { commands: BOT_COMMANDS });
+      return r.ok
+        ? 'Đã hiện bàn phím lệnh nhanh và cập nhật menu lệnh (gõ "/" để xem).'
+        : `Đã hiện bàn phím lệnh nhanh. Chưa cập nhật được menu "/": ${r.reason}`;
+    }
 
     case 'find': {
       const keyword = args.join(' ').trim();
@@ -157,5 +214,6 @@ export async function handleTelegramUpdate(update: TelegramUpdate, env: Env): Pr
     chat_id: update.message!.chat!.id!,
     text: clip(text),
     disable_web_page_preview: true,
+    reply_markup: QUICK_KEYBOARD,
   };
 }

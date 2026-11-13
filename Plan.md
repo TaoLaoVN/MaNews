@@ -154,6 +154,7 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 * **Tầng 1 và 2 (xong code, 13/11/2026):** Worker tự gửi **báo cáo sáng 07:00** (bài mới theo nguồn, hàng chờ dịch, quota Gemini, bài đang ẩn/xóa, nguồn im lặng) và **cảnh báo ngừng nạp bài**, chạy bằng Cron Trigger mỗi 15 phút, đọc thẳng D1 nên hoạt động độc lập với VPS và crawler. Ngưỡng: im lặng quá 60 phút (5h đến 24h) hoặc 180 phút (0h đến 5h); nguồn im lặng quá 12 giờ. Một sự cố báo **một lần**, nhắc lại mỗi 3 giờ (nguồn: 24 giờ), báo "Đã ổn" khi hết; gửi lỗi thì lượt sau thử lại. Trạng thái lưu ở bảng `monitor_state` (migration 0008). Lệnh `/report`, `/health` trả lời ngay. Mã: `api/src/monitor.ts`. Kiểm thử: 26 test đơn vị, 33 bước đầu-cuối với máy chủ Telegram giả (`api/test/e2e_monitor.py`).
 * **Điều kiện để chạy thật:** token bot cất trong Worker dưới tên `TELEGRAM_BOT_TOKEN` (script `fix-telegram-webhook.ps1` làm việc này), migration 0008 và Worker mới đã deploy.
 * **Chưa làm:** bảng `crawl_runs` (số phút và lỗi từng lượt, cần crawler báo lên), lệnh `/source off <nguồn>`, `/push ...`, cảnh báo quota Gemini sắp hết.
+* **Chat nhanh (13/11/2026):** bàn phím nút bấm dưới ô chat (Tình trạng, Báo cáo, Hệ thống, Tìm bài, Trợ giúp) và menu lệnh `/`; ẩn và xóa không có nút bấm vì cần ID và xóa không khôi phục được. Lệnh `/menu` hiện lại bàn phím và đăng ký danh sách lệnh qua `setMyCommands` (dùng token đã cất trong Worker).
 * **Bảo mật:** chỉ chấp nhận lệnh từ một chat ID; kiểm tra chuỗi bí mật của webhook; khi thiếu cấu hình, Worker từ chối mọi lệnh.
 * Hoàn thành tầng 1 và 2 cũng hoàn thành hạng mục "cảnh báo nguồn không trả bài" và "theo dõi hạn mức" của giai đoạn 4.
 
@@ -323,3 +324,4 @@ Quy ước trạng thái: **Xong**, **Đang làm**, **Chờ thông tin** (cần 
 | 13/11/2026 | Giám sát qua Telegram chạy trong Worker (độc lập với VPS): báo cáo sáng 07:00 và cảnh báo ngừng nạp bài |
 | 13/11/2026 | Nâng targetSdk lên 36 và phiên bản 1.1.0 (2) theo yêu cầu của Google Play; hồ sơ Play Store và chính sách quyền riêng tư viết lại cho đúng thực tế |
 | 13/11/2026 | `/status` hiển thị theo từng nguồn, giờ Việt Nam; thời gian giữ bản ghi bài đã xóa/ẩn bằng đúng thời gian giữ bài (3 ngày) |
+| 13/11/2026 | Bot Telegram có bàn phím lệnh nhanh và menu lệnh; ẩn/xóa không đặt thành nút bấm |

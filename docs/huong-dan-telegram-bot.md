@@ -18,6 +18,8 @@ Bot này cho bạn (admin) ẩn hoặc xóa bài ngay từ Telegram. Bạn gõ l
 
 Một lệnh nhận tối đa 10 id, cách nhau bằng dấu cách (ví dụ `/hide a_111 a_222`).
 
+**Chat nhanh:** bot có sẵn **bàn phím nút bấm** ngay dưới ô chat (📊 Tình trạng, 📰 Báo cáo, 🩺 Hệ thống, 🔎 Tìm bài, ❓ Trợ giúp) và **menu lệnh** khi bạn gõ `/` (liệt kê đủ lệnh kèm mô tả). Ẩn và xóa cố ý **không có nút bấm** vì cần ID bài và xóa không khôi phục được. Lần đầu, hoặc nếu bàn phím không hiện, nhắn `/menu` cho bot (lệnh này cũng cập nhật danh sách lệnh trong menu `/`, cần token bot đã cất trong Worker).
+
 **Cách hoạt động (để bạn yên tâm về an toàn):**
 * Bot trả lời lệnh bằng chính phản hồi của webhook, nên **trả lời không cần token**. Token (cất trong Worker như một secret, không nằm trong mã) chỉ dùng để Worker **chủ động gửi** báo cáo sáng và cảnh báo.
 * Worker chỉ nghe lệnh khi đủ **hai điều kiện**: Telegram gửi kèm đúng **chuỗi bí mật** (bước 3), **và** tin nhắn đến từ đúng **chat ID của bạn** (bước 2). Người khác nhắn cho bot sẽ không nhận được phản hồi nào.
@@ -147,7 +149,7 @@ Remove-Item Env:TG_TOKEN, Env:TG_SECRET, Env:TG_CHAT_ID
 
 Trong Telegram, nhắn cho bot:
 
-1. `/help` → bot trả danh sách lệnh. Nếu không trả lời, xem phần "Sự cố" bên dưới.
+1. `/menu` → bàn phím lệnh nhanh hiện dưới ô chat. Hoặc `/help` → bot trả danh sách lệnh. Nếu không trả lời, xem phần "Sự cố" bên dưới.
 2. `/status` → thấy số bài theo từng nguồn, bài chưa dịch theo nguồn và giờ nạp gần nhất theo giờ Việt Nam.
 3. `/find` kèm một từ có trong tiêu đề bài gần đây, ví dụ `/find giá vàng` → bot liệt kê bài kèm **id** (dạng `a_0123abcd4567`). Hoặc dán thẳng link của một bài báo: `/find https://...`.
 4. Thử ẩn rồi bỏ ẩn một bài: `/hide <id>` rồi `/unhide <id>`. Bài biến mất khỏi app sau tối đa vài phút (cache 5 phút của API) và hiện lại khi bỏ ẩn.

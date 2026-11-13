@@ -68,4 +68,4 @@ Write-Host ('loi gan nhat      : ' + $i.last_error_message)
 
 $token = $null; $secret = $null; $api = $null
 Write-Host ''
-Write-Host 'XONG. Hay nhan /help cho bot trong Telegram.'
+Write-Host 'XONG. Hay nhan /menu cho bot trong Telegram: ban phim lenh nhanh va menu lenh se hien ra.'

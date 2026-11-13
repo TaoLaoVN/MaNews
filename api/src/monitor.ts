@@ -318,6 +318,23 @@ export async function sendToAdmin(env: Env, text: string): Promise<{ sent: boole
   }
 }
 
+/** Calls any Telegram Bot API method with the stored token. Never logs the token or the URL. */
+export async function callTelegram(env: Env, method: string, payload: unknown): Promise<{ ok: boolean; reason?: string }> {
+  const token = (env.TELEGRAM_BOT_TOKEN || '').trim();
+  if (!token) return { ok: false, reason: 'chưa cấu hình TELEGRAM_BOT_TOKEN (chạy script cài bot để cất token vào Worker)' };
+  try {
+    const base = (env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/$/, '');
+    const res = await fetch(`${base}/bot${token}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return res.ok ? { ok: true } : { ok: false, reason: `Telegram trả HTTP ${res.status}` };
+  } catch {
+    return { ok: false, reason: 'không gọi được Telegram' };
+  }
+}
+
 // ------------------------------------------------------------------ health check
 
 export interface HealthResult {
