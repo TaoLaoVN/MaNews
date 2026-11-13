@@ -2,7 +2,7 @@ import sys
 import time
 from typing import List, Dict
 from config import SOURCES, BATCH_SIZE, RETENTION_DAYS
-from fetcher import fetch_feed_items, fetch_article, is_within_retention
+from fetcher import fetch_feed_items, fetch_article, is_within_retention, violates_category_rules
 from summarizer import extract_takeaways_and_highlights
 from ingest import check_existing_urls, push_articles_to_worker, fetch_recent_articles
 from cluster import cluster_articles
@@ -52,6 +52,12 @@ def run_pipeline() -> int:
     if len(recent_items) != len(raw_feed_items):
         print(f"[Pipeline] Skipping {len(raw_feed_items) - len(recent_items)} article(s) older than {RETENTION_DAYS} days.")
     raw_feed_items = recent_items
+
+    # Category content rules (e.g. "Chuyện lạ" skips distressing stories).
+    allowed_items = [i for i in raw_feed_items if not violates_category_rules(i["category_id"], i["title"])]
+    if len(allowed_items) != len(raw_feed_items):
+        print(f"[Pipeline] Skipping {len(raw_feed_items) - len(allowed_items)} article(s) blocked by category content rules.")
+    raw_feed_items = allowed_items
 
     # Step 2: Query D1 via Worker to filter out articles that already exist
     candidate_urls = [item["url"] for item in raw_feed_items]
