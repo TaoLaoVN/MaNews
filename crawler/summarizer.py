@@ -477,3 +477,116 @@ def extract_takeaways_and_highlights(
         ]
 
     return takeaways, highlights
+
+
+# ---------------------------------------------------------
+# Sentiment & Impact Analysis (Rule-based & Keywords)
+# ---------------------------------------------------------
+
+VI_POSITIVE_KEYWORDS = {
+    "tăng trưởng", "khởi sắc", "thành công", "đột phá", "phục hồi", "thuận lợi",
+    "tích cực", "kỷ lục", "phát triển", "hợp tác", "hạ nhiệt", "thắng lớn", "khen ngợi",
+    "giải cứu", "an toàn", "ổn định", "mở rộng", "nâng cấp", "tăng vọt", "lãi ròng",
+    "dẫn đầu", "xuất sắc", "thăng hạng", "triển vọng", "bước tiến", "vinh danh",
+    "bội thu", "lạc quan", "hồi phục", "lợi nhuận"
+}
+
+VI_NEGATIVE_KEYWORDS = {
+    "tai nạn", "tử vong", "thiệt hại", "sụt giảm", "thua lỗ", "bắt giữ", "khởi tố",
+    "cháy", "lũ lụt", "sạt lở", "dịch bệnh", "khủng hoảng", "đình trệ", "căng thẳng",
+    "vi phạm", "cảnh báo", "sụp đổ", "tranh chấp", "tử nạn", "chìm tàu", "thảm kịch",
+    "suy thoái", "nợ xấu", "truy tố", "điều tra", "phá sản", "phong tỏa", "lừa đảo",
+    "tấn công", "leo thang", "trừng phạt", "ô nhiễm", "đình chỉ", "mất mát"
+}
+
+VI_HIGH_IMPACT = {
+    "chính phủ", "thủ tướng", "quốc hội", "trung ương", "bộ chính trị", "tổng bí thư",
+    "chủ tịch nước", "nghị định", "luật", "thông tư", "ngân hàng nhà nước", "lãi suất",
+    "toàn quốc", "khẩn cấp", "chiến tranh", "xung đột", "đại dịch", "chấn động",
+    "nghìn tỷ", "tỷ usd", "triệu người", "bão số", "vỡ đập", "động đất", "tổng tuyển cử"
+}
+
+VI_MEDIUM_IMPACT = {
+    "ubnd", "sở giao thông", "sở giáo dục", "thị trường", "chuyên gia", "dự báo",
+    "điều chỉnh", "kế hoạch", "xu hướng", "doanh nghiệp", "đề xuất", "quy hoạch",
+    "khởi công", "xuất khẩu", "nhập khẩu", "giá xăng", "tỷ giá", "bộ y tế", "bộ công an"
+}
+
+EN_POSITIVE_KEYWORDS = {
+    "growth", "surge", "gain", "profit", "success", "breakthrough", "rally", "boost",
+    "boom", "record", "recovery", "outperform", "soar", "advance", "milestone", "optimism"
+}
+
+EN_NEGATIVE_KEYWORDS = {
+    "drop", "fall", "crash", "loss", "plunge", "decline", "slump", "crisis", "war",
+    "strike", "attack", "death", "fatal", "kill", "investigation", "probe", "arrest",
+    "fraud", "recession", "sanction", "deficit", "tension", "collapse"
+}
+
+EN_HIGH_IMPACT = {
+    "white house", "congress", "parliament", "president", "federal reserve", "fed",
+    "interest rate", "nationwide", "state of emergency", "war", "conflict", "central bank",
+    "billion", "trillion", "treaty", "supreme court", "nuclear"
+}
+
+
+def analyze_sentiment_and_impact(
+    text: str,
+    title: str = "",
+    takeaways: Optional[List[str]] = None,
+    lang: str = "vi"
+) -> Tuple[str, str]:
+    """
+    Analyzes sentiment ('positive' | 'negative' | 'neutral')
+    and impact level ('high' | 'medium' | 'low') based on key article text.
+    Title and takeaways carry higher weight than raw body text.
+    """
+    t_lower = (title or "").lower()
+    takeaway_text = " ".join(takeaways or []).lower()
+    sample_text = f"{t_lower} {takeaway_text} {(text or '')[:800].lower()}"
+
+    if lang in ("en", "ru"):
+        pos_kw = EN_POSITIVE_KEYWORDS
+        neg_kw = EN_NEGATIVE_KEYWORDS
+        high_imp = EN_HIGH_IMPACT
+    else:
+        pos_kw = VI_POSITIVE_KEYWORDS
+        neg_kw = VI_NEGATIVE_KEYWORDS
+        high_imp = VI_HIGH_IMPACT
+
+    pos_score = 0
+    neg_score = 0
+
+    # Title occurrences count for 2 points, takeaway/body 1 point
+    for w in pos_kw:
+        if w in t_lower:
+            pos_score += 2
+        elif w in sample_text:
+            pos_score += 1
+
+    for w in neg_kw:
+        if w in t_lower:
+            neg_score += 2
+        elif w in sample_text:
+            neg_score += 1
+
+    if pos_score > neg_score and (pos_score - neg_score) >= 2:
+        sentiment = "positive"
+    elif neg_score > pos_score and (neg_score - pos_score) >= 2:
+        sentiment = "negative"
+    else:
+        sentiment = "neutral"
+
+    # Impact assessment
+    high_count = sum(1 for w in high_imp if w in sample_text)
+    if high_count >= 2 or any(w in t_lower for w in high_imp):
+        impact = "high"
+    elif lang == "vi" and any(w in sample_text for w in VI_MEDIUM_IMPACT):
+        impact = "medium"
+    elif high_count == 1:
+        impact = "medium"
+    else:
+        impact = "low"
+
+    return sentiment, impact
+

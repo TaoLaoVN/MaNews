@@ -9,6 +9,7 @@
  *   - every day 07:00 VN: report (articles per source, translation backlog, Gemini use, hidden/deleted).
  * Alert state lives in `monitor_state` so an incident is announced once, not every 15 minutes.
  */
+import { getForeignQuota } from './settings.ts';
 import type { Env } from './types.ts';
 import { retentionDays } from './retention.ts';
 
@@ -193,10 +194,12 @@ interface SourceFreshness {
 }
 
 async function sourceFreshness(env: Env): Promise<SourceFreshness[]> {
+  // With the foreign quota at 0 (/foreign 0) foreign sources are silent on purpose: do not judge them.
+  const skipForeign = (await getForeignQuota(env).catch(() => null)) === 0;
   const res = await env.DB.prepare(
     `SELECT s.id AS id, s.name AS name, MAX(a.created_at) AS newest
      FROM sources s LEFT JOIN articles a ON a.source_id = s.id
-     WHERE s.is_active = 1
+     WHERE s.is_active = 1${skipForeign ? " AND s.lang = 'vi'" : ''}
      GROUP BY s.id ORDER BY s.name`
   ).all<SourceFreshness>();
   return res.results || [];

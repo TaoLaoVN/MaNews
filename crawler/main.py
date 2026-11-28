@@ -1,10 +1,12 @@
 import sys
 import time
 from typing import List, Dict
-from config import SOURCES, BATCH_SIZE, RETENTION_DAYS
+from config import (SOURCES, BATCH_SIZE, RETENTION_DAYS,
+                    MAX_ARTICLES_PER_FEED, MAX_ARTICLES_PER_FOREIGN_FEED)
 from fetcher import fetch_feed_items, fetch_article, is_within_retention
-from summarizer import extract_takeaways_and_highlights
-from ingest import check_existing_urls, push_articles_to_worker, fetch_recent_articles
+from summarizer import extract_takeaways_and_highlights, analyze_sentiment_and_impact
+from ingest import (check_existing_urls, push_articles_to_worker, fetch_recent_articles,
+                    fetch_crawl_settings)
 from cluster import cluster_articles
 from translator import run_translation_phase
 
@@ -16,15 +18,26 @@ def run_pipeline() -> int:
     raw_feed_items: List[Dict] = []
     seen_urls_in_run = set()
 
+    # Settings chosen on Telegram (/foreign, /source) win over the defaults in config.py.
+    settings = fetch_crawl_settings()
+    disabled = set(settings.get("disabled_sources") or [])
+    foreign_quota = settings.get("foreign_per_feed")
+    if not isinstance(foreign_quota, int):
+        foreign_quota = MAX_ARTICLES_PER_FOREIGN_FEED
+
     # Step 1: Discover candidate articles from RSS feeds
     for src_id, src_info in SOURCES.items():
         src_lang = src_info.get("lang", "vi")
+        max_items = MAX_ARTICLES_PER_FEED if src_lang == "vi" else foreign_quota
+        if src_id in disabled or max_items <= 0:
+            print(f"[Pipeline] {src_info['name']} is switched off; skipping.")
+            continue
 
         print(f"[Pipeline] Scanning RSS feeds for {src_info['name']}...")
         source_count = 0
         for cat_id, feed_url in src_info["feeds"].items():
             try:
-                items = fetch_feed_items(feed_url, max_items=10)
+                items = fetch_feed_items(feed_url, max_items=max_items)
                 print(f"  - [{src_info['name']}] {cat_id:<12}: {len(items)} items")
                 source_count += len(items)
                 for item in items:
@@ -97,6 +110,7 @@ def run_pipeline() -> int:
             continue
 
         takeaways, highlights = extract_takeaways_and_highlights(body, title=item["title"], lang=item["lang"])
+        sentiment, impact = analyze_sentiment_and_impact(body, title=item["title"], takeaways=takeaways, lang=item["lang"])
         if not takeaways:
             articles_to_ingest.append({
                 "id": item["id"],
@@ -124,7 +138,9 @@ def run_pipeline() -> int:
             "lang": item["lang"],
             "published_at": item["published_at"],
             "takeaways": takeaways,
-            "highlights": highlights
+            "highlights": highlights,
+            "sentiment": sentiment,
+            "impact": impact
         }
         articles_to_ingest.append(article_dto)
 

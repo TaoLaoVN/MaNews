@@ -52,6 +52,20 @@ def fetch_recent_articles(hours: int = 12, api_url: str = WORKER_API_URL, key: s
         return []
 
 
+def fetch_crawl_settings(api_url: str = WORKER_API_URL, key: str = INGEST_KEY) -> Dict:
+    """Settings the admin chose on Telegram: {"foreign_per_feed": int|None, "disabled_sources": [id]}.
+    Any failure (including an older Worker without the endpoint) returns {} so the crawl keeps its defaults."""
+    try:
+        resp = requests.get(f"{api_url.rstrip('/')}/internal/crawl-settings", headers=_headers(key), timeout=15)
+        if resp.status_code != 200:
+            print(f"[Settings WARN] crawl-settings returned {resp.status_code}; using defaults")
+            return {}
+        return resp.json()
+    except Exception as e:
+        print(f"[Settings WARN] could not read crawl-settings: {e}; using defaults")
+        return {}
+
+
 def _headers(key: str) -> Dict[str, str]:
     return {"Content-Type": "application/json", "X-Ingest-Key": key}
 

@@ -9,6 +9,7 @@ import {
   isValidWebhookSecret,
   parseCommand,
 } from '../src/telegram.ts';
+import { parseForeignQuota } from '../src/settings.ts';
 import { isValidArticleId, normalizeLookupUrl } from '../src/moderation.ts';
 
 // The DB is never reached by these tests: unauthorised or non-command updates are dropped before any query.
@@ -108,7 +109,7 @@ test('the "/" menu lists valid, unique command names with descriptions', () => {
     assert.match(c.command, /^[a-z0-9_]{1,32}$/); // Telegram's rule for command names
     assert.ok(c.description.length >= 3 && c.description.length <= 256);
   }
-  for (const needed of ['find', 'article', 'hide', 'unhide', 'delete', 'status', 'report', 'health', 'help', 'menu']) {
+  for (const needed of ['find', 'article', 'hide', 'unhide', 'delete', 'status', 'report', 'health', 'help', 'menu', 'sources', 'foreign', 'source']) {
     assert.ok(names.includes(needed), needed);
   }
 });
@@ -119,6 +120,18 @@ test('every reply to the admin carries the quick keyboard', async () => {
   const byButton = await handleTelegramUpdate(upd('❓ Trợ giúp'), env);
   assert.match(byButton!.text, /Lệnh quản trị MaNews/);
   assert.deepEqual(byButton?.reply_markup, QUICK_KEYBOARD);
+});
+
+test('the foreign quota only accepts whole numbers from 0 to 10', () => {
+  assert.equal(parseForeignQuota('0'), 0);
+  assert.equal(parseForeignQuota('10'), 10);
+  for (const bad of ['11', '-1', '2.5', 'abc', '', undefined]) assert.equal(parseForeignQuota(bad), null);
+});
+
+test('bad /foreign and /source syntax is rejected before touching the database', async () => {
+  assert.match((await handleTelegramUpdate(upd('/foreign 99'), env))!.text, /Cú pháp/);
+  assert.match((await handleTelegramUpdate(upd('/source bbc'), env))!.text, /Cú pháp/);
+  assert.match((await handleTelegramUpdate(upd('/source xoa bbc'), env))!.text, /Cú pháp/);
 });
 
 test('article ids are validated', () => {

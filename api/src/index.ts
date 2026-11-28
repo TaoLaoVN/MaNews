@@ -10,6 +10,7 @@ import {
 import { rankRelated, RelCandidate, RelatedArticle } from './related';
 import { ModerationAction, moderateArticle } from './moderation';
 import { TelegramUpdate, handleTelegramUpdate, isValidWebhookSecret } from './telegram';
+import { getForeignQuota, listSources } from './settings';
 import { buildReportText, runHealthCheck, runMorningReport } from './monitor';
 import { retentionDays } from './retention';
 
@@ -40,6 +41,10 @@ function parseStringList(raw: string | null | undefined): string[] {
   } catch {
     return [];
   }
+}
+
+function oneOf(value: unknown, allowed: string[]): string | null {
+  return typeof value === 'string' && allowed.includes(value) ? value : null;
 }
 
 function isAuthorized(request: Request, env: Env): boolean {
@@ -154,15 +159,17 @@ export default {
           const clusterId = article.cluster_id || article.id;
           statements.push(
             env.DB.prepare(
-              `INSERT INTO articles (id, url, source_id, category_id, title, title_original, thumbnail, lang, published_at, takeaways, takeaways_original, cluster_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              `INSERT INTO articles (id, url, source_id, category_id, title, title_original, thumbnail, lang, published_at, takeaways, takeaways_original, cluster_id, sentiment, impact)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(url) DO UPDATE SET
                  title = excluded.title,
                  title_original = excluded.title_original,
                  thumbnail = excluded.thumbnail,
                  takeaways = excluded.takeaways,
                  takeaways_original = excluded.takeaways_original,
-                 cluster_id = COALESCE(articles.cluster_id, excluded.cluster_id)`
+                 cluster_id = COALESCE(articles.cluster_id, excluded.cluster_id),
+                 sentiment = COALESCE(excluded.sentiment, articles.sentiment),
+                 impact = COALESCE(excluded.impact, articles.impact)`
             ).bind(
               article.id,
               article.url,
@@ -177,7 +184,11 @@ export default {
               article.takeaways_original && article.takeaways_original.length > 0
                 ? JSON.stringify(article.takeaways_original)
                 : null,
-              clusterId
+              clusterId,
+              // AI output is not guaranteed to match: an unknown value would break the CHECK constraint
+              // and with it the whole batch, so it is stored as NULL.
+              oneOf(article.sentiment, ['positive', 'negative', 'neutral']),
+              oneOf(article.impact, ['high', 'medium', 'low'])
             )
           );
 
@@ -251,6 +262,19 @@ export default {
         const update = (await request.json().catch(() => null)) as TelegramUpdate | null;
         const reply = update ? await handleTelegramUpdate(update, env) : null;
         return jsonResponse(reply ?? {}, 200);
+      }
+
+      // 1f. Settings chosen from Telegram, read by the crawler before each run (Internal, protected).
+      if (path === '/internal/crawl-settings' && request.method === 'GET') {
+        if (!isAuthorized(request, env)) {
+          return jsonResponse({ error: 'Unauthorized: Invalid or missing X-Ingest-Key' }, 401);
+        }
+        const sources = await listSources(env);
+        return jsonResponse({
+          // null = not chosen yet, or monitor_state missing: the crawler then uses its own default
+          foreign_per_feed: await getForeignQuota(env).catch(() => null),
+          disabled_sources: sources.filter((s) => !s.is_active).map((s) => s.id),
+        });
       }
 
       // 2. Check Existing URLs (Internal, protected)
@@ -553,6 +577,7 @@ export default {
           SELECT 
             a.id, a.url, a.title, a.title_original, a.thumbnail, a.lang,
             a.published_at, a.takeaways, a.takeaways_original, a.cluster_id, a.category_id as category,
+            a.sentiment, a.impact,
             s.id as source_id, s.name as source
           FROM articles a
           JOIN sources s ON a.source_id = s.id
@@ -575,6 +600,8 @@ export default {
           category: string;
           source_id: string;
           source: string;
+          sentiment: 'positive' | 'negative' | 'neutral' | null;
+          impact: 'high' | 'medium' | 'low' | null;
         }>();
 
         const rows = articlesRes.results || [];
@@ -682,6 +709,8 @@ export default {
             takeaways: takeawaysList,
             takeaways_original: parseStringList(r.takeaways_original),
             cluster_id: cid,
+            sentiment: r.sentiment,
+            impact: r.impact,
             related_sources: relatedMap[cid] || [],
             highlights: highlightsMap[r.id] || [],
           };
@@ -737,6 +766,8 @@ export default {
           category: string;
           source_id: string;
           source: string;
+          sentiment?: 'positive' | 'negative' | 'neutral' | null;
+          impact?: 'high' | 'medium' | 'low' | null;
           is_active: number;
         } | null = null;
 
@@ -745,6 +776,7 @@ export default {
             `SELECT 
                a.id, a.url, a.title, a.title_original, a.thumbnail, a.lang, 
                a.published_at, a.takeaways, a.takeaways_original, a.cluster_id, a.category_id as category,
+               a.sentiment, a.impact,
                s.id as source_id, s.name as source, s.is_active
              FROM articles a
              JOIN sources s ON a.source_id = s.id
@@ -860,6 +892,8 @@ export default {
           takeaways: takeawaysList,
           takeaways_original: parseStringList(artRes.takeaways_original),
           cluster_id: cid,
+          sentiment: artRes.sentiment,
+          impact: artRes.impact,
           related_sources: relatedSources,
           related_articles: relatedArticles,
           highlights: (hRes.results || []).map((h) => ({

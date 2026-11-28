@@ -1,4 +1,6 @@
 export type HighlightType = 'lead' | 'quote' | 'metric' | 'general';
+export type SentimentType = 'positive' | 'negative' | 'neutral';
+export type ImpactType = 'high' | 'medium' | 'low';
 
 export interface HighlightItem {
   text: string;
@@ -20,6 +22,8 @@ export interface IngestArticle {
   /** English originals of `takeaways` when `takeaways` holds a Vietnamese (Gemini) translation. */
   takeaways_original?: string[] | null;
   cluster_id?: string | null;
+  sentiment?: SentimentType | null;
+  impact?: ImpactType | null;
   highlights: HighlightItem[];
 }
 
@@ -71,6 +75,8 @@ export interface ArticleDTO {
   takeaways: string[];
   takeaways_original: string[];
   cluster_id?: string | null;
+  sentiment?: SentimentType | null;
+  impact?: ImpactType | null;
   related_sources?: RelatedSourceDTO[];
   related_articles?: RelatedArticleDTO[];
   highlights?: HighlightItem[];

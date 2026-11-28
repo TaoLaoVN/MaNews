@@ -176,6 +176,8 @@ FOREIGN_LANGS = {"en": "English", "ru": "Russian"}
 # Crawler runtime settings
 RETENTION_DAYS = _env_int("RETENTION_DAYS", 3)  # must match the Worker's RETENTION_DAYS (nightly purge)
 BATCH_SIZE = 20
+# Domestic (Vietnamese) news is the focus: foreign-language feeds get a much smaller quota per run.
 MAX_ARTICLES_PER_FEED = 10
+MAX_ARTICLES_PER_FOREIGN_FEED = _env_int("MAX_ARTICLES_PER_FOREIGN_FEED", 3)
 REQUEST_TIMEOUT = 10
 USER_AGENT = "MaNews/1.0 (+https://github.com/TaoLaoVN/MaNews)"

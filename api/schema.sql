@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS articles (
     takeaways_original TEXT, -- JSON array of English originals when takeaways is a Gemini translation
     translate_failures INTEGER NOT NULL DEFAULT 0, -- failed Gemini attempts; article skipped after a few
     cluster_id TEXT, -- identifier for topic grouping (Google News style)
+    sentiment TEXT CHECK (sentiment IN ('positive', 'negative', 'neutral')),
+    impact TEXT CHECK (impact IN ('high', 'medium', 'low')),
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -53,6 +55,7 @@ CREATE INDEX IF NOT EXISTS idx_articles_published ON articles(published_at DESC)
 CREATE INDEX IF NOT EXISTS idx_articles_cat_published ON articles(category_id, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_articles_source ON articles(source_id);
 CREATE INDEX IF NOT EXISTS idx_articles_cluster ON articles(cluster_id);
+CREATE INDEX IF NOT EXISTS idx_articles_impact ON articles(impact);
 CREATE INDEX IF NOT EXISTS idx_highlights_article ON highlights(article_id, order_index ASC);
 CREATE INDEX IF NOT EXISTS idx_sources_active ON sources(is_active);
 
