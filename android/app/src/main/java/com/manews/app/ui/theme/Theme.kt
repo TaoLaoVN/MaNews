@@ -12,45 +12,53 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val LightColorScheme = lightColorScheme(
-    primary = RedPrimary,
-    onPrimary = SlateCard,
-    primaryContainer = Color(0xFFFFEBEE),
-    onPrimaryContainer = Color(0xFFB71C1C),
-    secondaryContainer = Color(0xFFFFEBEE),
-    onSecondaryContainer = Color(0xFFB71C1C),
+    primary = AmberTerminal,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFEDD5),
+    onPrimaryContainer = Color(0xFF7C2D12),
+    secondary = RedPrimary,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFFE4E6),
+    onSecondaryContainer = Color(0xFF9F1239),
     background = SlateBackground,
     onBackground = TextPrimary,
     surface = SlateCard,
     onSurface = TextPrimary,
     surfaceVariant = Color(0xFFF1F5F9),
-    onSurfaceVariant = TextSecondary,
-    inverseSurface = Color(0xFF1E293B),
+    onSurfaceVariant = TextSecondaryLight,
+    outline = SlateBorder,
+    outlineVariant = Color(0xFFCBD5E1),
+    inverseSurface = Color(0xFF0F172A),
     inverseOnSurface = Color(0xFFF8FAFC),
-    inversePrimary = Color(0xFFFF8A80)
+    inversePrimary = AmberTerminalDark
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = RedPrimaryDark,
-    onPrimary = Color(0xFF2B0A0C),
-    primaryContainer = Color(0xFF3B1F22),
-    onPrimaryContainer = Color(0xFFFFCDD2),
-    secondaryContainer = Color(0xFF3B1F22),
+    primary = AmberTerminalDark,
+    onPrimary = Color(0xFF1F1300),
+    primaryContainer = Color(0xFF3A2208),
+    onPrimaryContainer = Color(0xFFFFD8A8),
+    secondary = RedPrimaryDark,
+    onSecondary = Color(0xFF2B0A0C),
+    secondaryContainer = Color(0xFF4C0519),
     onSecondaryContainer = Color(0xFFFFCDD2),
     background = SlateBackgroundDark,
     onBackground = TextPrimaryDark,
     surface = SlateCardDark,
     onSurface = TextPrimaryDark,
-    surfaceVariant = Color(0xFF1E293B),
+    surfaceVariant = SlateSurfaceVariantDark,
     onSurfaceVariant = TextSecondaryDark,
-    inverseSurface = Color(0xFF334155),
+    outline = SlateBorderDark,
+    outlineVariant = SlateBorderHighlightDark,
+    inverseSurface = Color(0xFF2A2D33),
     inverseOnSurface = Color(0xFFF8FAFC),
-    inversePrimary = RedPrimaryDark
+    inversePrimary = AmberTerminal
 )
 
 @Composable
 fun MaNewsTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false, // Keep false to preserve bespoke Sharp Tech & Finance Pro branding
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {

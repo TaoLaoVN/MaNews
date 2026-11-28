@@ -22,13 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
@@ -47,8 +41,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.manews.app.data.local.ArticleEntity
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -72,9 +64,13 @@ import com.manews.app.ui.common.langDisplayName
 import com.manews.app.ui.common.langModeOriginalLabel
 import com.manews.app.ui.common.shown
 import com.manews.app.ui.common.FeedSkeleton
+import com.manews.app.ui.common.ImpactBadge
+import com.manews.app.ui.common.SentimentBadge
 import com.manews.app.ui.common.takeawayPairs
 import com.manews.app.ui.common.titlePair
-import com.manews.app.ui.theme.TextSecondary
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.font.FontFamily
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -190,6 +186,7 @@ fun FeedScreen(
                         Text(
                             text = "30s",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                         )
                     }
@@ -208,7 +205,7 @@ fun FeedScreen(
                         Icon(
                             imageVector = if (isGridView) Icons.Default.ViewList else Icons.Default.GridView,
                             contentDescription = if (isGridView) "Chuyển sang dạng danh sách" else "Chuyển sang dạng lưới",
-                            tint = MaterialTheme.colorScheme.onSurface
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -255,7 +252,7 @@ fun FeedScreen(
                 Text(
                     text = "Chưa tải được gói dịch trên máy (cần mạng ở lần đầu). Tạm hiển thị ${langDisplayName(uiState.selectedScope.lang)}.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
                 )
             }
@@ -336,7 +333,7 @@ fun FeedScreen(
                             Text(
                                 text = if (rawArticles.isEmpty()) "Chưa có bài viết nào." else "Bạn đã đọc hết tin ở mục này.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Button(onClick = { viewModel.refresh() }) {
@@ -608,7 +605,7 @@ fun CategoryTabs(
                         text = category.name,
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else TextSecondary
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                     )
@@ -616,45 +613,14 @@ fun CategoryTabs(
                         modifier = Modifier
                             .height(2.dp)
                             .fillMaxWidth()
-                            .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                shape = RoundedCornerShape(1.dp)
+                            )
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-fun ScopeFilterBar(
-    selectedScope: NewsScope,
-    onScopeSelected: (NewsScope) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        FilterChip(
-            selected = selectedScope == NewsScope.ALL,
-            onClick = { onScopeSelected(NewsScope.ALL) },
-            label = { Text("Tất cả") }
-        )
-        FilterChip(
-            selected = selectedScope == NewsScope.DOMESTIC,
-            onClick = { onScopeSelected(NewsScope.DOMESTIC) },
-            label = { Text("Trong nước") }
-        )
-        FilterChip(
-            selected = selectedScope == NewsScope.INTERNATIONAL,
-            onClick = { onScopeSelected(NewsScope.INTERNATIONAL) },
-            label = { Text("Quốc tế") }
-        )
-        FilterChip(
-            selected = selectedScope == NewsScope.RUSSIA,
-            onClick = { onScopeSelected(NewsScope.RUSSIA) },
-            label = { Text("Nga") }
-        )
     }
 }
 
@@ -670,6 +636,7 @@ fun ArticleCard(
     val title = article.titlePair(machine).let { if (article.isForeign()) it.shown(mode) else Shown(article.title, null) }
     val takeaways = article.takeawayPairs(machine)
         .map { if (article.isForeign()) it.shown(mode).primary else it.en }
+
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -682,7 +649,7 @@ fun ArticleCard(
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            // Source badge + Category + Time + Bookmark
+            // Source badge + Category + Badges + Time + Bookmark
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -702,13 +669,23 @@ fun ArticleCard(
                 Text(
                     text = "• ${categoryLabel(article.category)}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (article.impact == "high") {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    ImpactBadge(article.impact, compact = true)
+                }
+                if (article.sentiment in listOf("positive", "negative")) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    SentimentBadge(article.sentiment)
+                }
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
                     text = RelativeTimeFormatter.format(article.publishedAt),
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
                 )
                 if (isBookmarked) {
                     Spacer(modifier = Modifier.width(4.dp))
@@ -723,7 +700,7 @@ fun ArticleCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Title + Thumbnail Row
+            // Title + Takeaways beside Thumbnail Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -743,7 +720,7 @@ fun ArticleCard(
                         Text(
                             text = title.secondary,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                color = TextSecondary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 lineHeight = 19.sp
                             ),
                             maxLines = 3,
@@ -796,7 +773,7 @@ fun ArticleCard(
                 }
             }
 
-            // Related sources coverage (Phương án B: Topic Clustering)
+            // Related sources coverage
             if (article.relatedSources.isNotEmpty() && !isRead) {
                 val context = androidx.compose.ui.platform.LocalContext.current
                 Spacer(modifier = Modifier.height(10.dp))
@@ -815,7 +792,7 @@ fun ArticleCard(
                     ) {
                         items(article.relatedSources, key = { it.id }) { rel ->
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(4.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier.clickable {
                                     ChromeCustomTabHelper.openUrl(context, rel.url)
@@ -825,7 +802,7 @@ fun ArticleCard(
                                     text = rel.sourceName,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                                     color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
                         }
@@ -847,6 +824,7 @@ fun ArticleGridCard(
     val title = article.titlePair(machine).let { if (article.isForeign()) it.shown(mode) else Shown(article.title, null) }
     val firstTakeaway = article.takeawayPairs(machine).firstOrNull()
         ?.let { if (article.isForeign()) it.shown(mode).primary else it.en }
+
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -885,6 +863,21 @@ fun ArticleGridCard(
                                     .padding(3.dp)
                                     .size(12.dp)
                             )
+                        }
+                    }
+                    if (article.impact == "high" || article.sentiment in listOf("positive", "negative")) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (article.impact == "high") {
+                                ImpactBadge(article.impact, compact = true)
+                            }
+                            if (article.sentiment in listOf("positive", "negative")) {
+                                SentimentBadge(article.sentiment, compact = true)
+                            }
                         }
                     }
                 }
@@ -927,23 +920,13 @@ fun ArticleGridCard(
                     Text(
                         text = RelativeTimeFormatter.format(article.publishedAt),
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
-                        color = TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
-                    if (isBookmarked && article.thumbnail.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Default.Bookmark,
-                            contentDescription = "Đã lưu",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Title
                 Text(
                     text = title.primary,
                     style = MaterialTheme.typography.titleSmall.copy(
@@ -953,12 +936,13 @@ fun ArticleGridCard(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
+
                 if (title.secondary != null) {
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = title.secondary,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            color = TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp
                         ),
                         maxLines = 3,
@@ -972,7 +956,7 @@ fun ArticleGridCard(
                     Text(
                         text = "• $firstTakeaway",
                         style = MaterialTheme.typography.bodySmall.copy(
-                            color = TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 15.sp,
                             fontSize = 11.sp
                         ),

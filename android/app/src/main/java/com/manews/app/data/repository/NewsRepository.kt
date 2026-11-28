@@ -84,7 +84,19 @@ class NewsRepository(
 
             // 2. Save new articles to cache. REPLACE means an article that now carries a Gemini
             //    translation (titleOriginal set) overwrites the untranslated English copy.
-            val entities = response.articles.map { it.toEntity() }
+            val existingArticles = dao.getArticlesByIds(response.articles.map { it.id }).associateBy { it.id }
+            val entities = response.articles.map { dto ->
+                val entity = dto.toEntity()
+                val existing = existingArticles[entity.id]
+                if (existing != null && (entity.sentiment == null || entity.impact == null)) {
+                    entity.copy(
+                        sentiment = entity.sentiment ?: existing.sentiment,
+                        impact = entity.impact ?: existing.impact
+                    )
+                } else {
+                    entity
+                }
+            }
             dao.insertArticles(entities)
 
             // 2b. The server keeps articles for RETENTION_DAYS only: do not let the local feed grow without bound.
@@ -111,7 +123,19 @@ class NewsRepository(
             val catParam = if (category.isNullOrBlank() || category == "all") null else category
             val response = api.getFeed(category = catParam, cursor = cursor, limit = 20, lang = scope.lang)
 
-            val entities = response.articles.map { it.toEntity() }
+            val existingArticles = dao.getArticlesByIds(response.articles.map { it.id }).associateBy { it.id }
+            val entities = response.articles.map { dto ->
+                val entity = dto.toEntity()
+                val existing = existingArticles[entity.id]
+                if (existing != null && (entity.sentiment == null || entity.impact == null)) {
+                    entity.copy(
+                        sentiment = entity.sentiment ?: existing.sentiment,
+                        impact = entity.impact ?: existing.impact
+                    )
+                } else {
+                    entity
+                }
+            }
             dao.insertArticles(entities)
 
             Result.success(Pair(response.nextCursor, response.hasMore))
@@ -153,7 +177,15 @@ class NewsRepository(
 
         return try {
             val dto = api.getArticleDetail(id)
-            val articleEntity = dto.toEntity(fromDetail = true)
+            val parsedEntity = dto.toEntity(fromDetail = true)
+            val articleEntity = if (cached != null && (parsedEntity.sentiment == null || parsedEntity.impact == null)) {
+                parsedEntity.copy(
+                    sentiment = parsedEntity.sentiment ?: cached.article.sentiment,
+                    impact = parsedEntity.impact ?: cached.article.impact
+                )
+            } else {
+                parsedEntity
+            }
             val highlightEntities = dto.highlights.mapIndexed { idx, h ->
                 h.toEntity(dto.id, idx)
             }
@@ -252,6 +284,8 @@ class NewsRepository(
             takeaways = takeaways,
             takeawaysOriginal = takeawaysOriginal.orEmpty(),
             clusterId = clusterId,
+            sentiment = sentiment,
+            impact = impact,
             relatedSources = relatedSources.orEmpty().toItems(),
             relatedArticles = relatedArticles.orEmpty().toArticleItems(),
             relatedFetchedAt = if (fromDetail) System.currentTimeMillis() else 0L

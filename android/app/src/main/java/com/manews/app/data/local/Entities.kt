@@ -30,6 +30,8 @@ data class ArticleEntity(
     /** English originals of [takeaways] when they hold a Gemini Vietnamese translation (else empty). */
     val takeawaysOriginal: List<String> = emptyList(),
     val clusterId: String? = null,
+    val sentiment: String? = null,
+    val impact: String? = null,
     val relatedSources: List<RelatedSourceItem> = emptyList(),
     val relatedArticles: List<RelatedArticleItem> = emptyList(),
     /** Epoch millis when [relatedSources] / [relatedArticles] were last fetched from the detail endpoint (0 = never). */

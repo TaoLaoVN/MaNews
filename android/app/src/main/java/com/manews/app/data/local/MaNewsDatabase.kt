@@ -10,7 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [ArticleEntity::class, HighlightEntity::class, TranslationEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -40,13 +40,21 @@ abstract class MaNewsDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds sentiment and impact classification columns. */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE articles ADD COLUMN sentiment TEXT")
+                db.execSQL("ALTER TABLE articles ADD COLUMN impact TEXT")
+            }
+        }
+
         fun getInstance(context: Context): MaNewsDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
                     context.applicationContext,
                     MaNewsDatabase::class.java,
                     "manews.db"
-                ).addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+                ).addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration().build()
                 INSTANCE = instance
                 instance

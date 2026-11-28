@@ -26,6 +26,8 @@ data class ArticleDto(
     @SerializedName("takeaways") val takeaways: List<String> = emptyList(),
     @SerializedName("takeaways_original") val takeawaysOriginal: List<String>? = null,
     @SerializedName("cluster_id") val clusterId: String? = null,
+    @SerializedName("sentiment") val sentiment: String? = null,
+    @SerializedName("impact") val impact: String? = null,
     @SerializedName("related_sources") val relatedSources: List<RelatedSourceDto>? = null,
     // Nullable on purpose: Gson ignores Kotlin defaults, and the feed endpoint does not send this field
     @SerializedName("related_articles") val relatedArticles: List<RelatedArticleDto>? = null,

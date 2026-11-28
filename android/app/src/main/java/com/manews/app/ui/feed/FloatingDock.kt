@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -57,11 +58,10 @@ import androidx.compose.ui.unit.sp
 import com.manews.app.data.local.AppThemeMode
 import com.manews.app.data.local.FontSizeScale
 import com.manews.app.data.repository.NewsScope
-import com.manews.app.ui.theme.RedPrimary
-import com.manews.app.ui.theme.TextSecondary
 import kotlin.math.cos
 import kotlin.math.sin
 
+private val DockShape = CircleShape
 private val ButtonSize = 48.dp
 private val PillPadding = 6.dp
 private val PillHeight = ButtonSize + PillPadding * 2
@@ -222,12 +222,13 @@ fun FloatingDock(
                         )
                 ) {
                     Surface(
-                        shape = CircleShape,
+                        shape = DockShape,
                         shadowElevation = 8.dp,
-                        color = if (item.selected) RedPrimary else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        color = if (item.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                         modifier = Modifier
                             .size(ButtonSize)
-                            .clip(CircleShape)
+                            .clip(DockShape)
                             .clickable {
                                 if (!item.keepOpen) fan = null
                                 item.onClick()
@@ -235,7 +236,7 @@ fun FloatingDock(
                             .semantics { contentDescription = item.description }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            item.icon(if (item.selected) Color.White else TextSecondary)
+                            item.icon(if (item.selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -266,9 +267,10 @@ fun FloatingDock(
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
             Surface(
-                shape = CircleShape,
-                shadowElevation = 10.dp,
+                shape = DockShape,
+                shadowElevation = 8.dp,
                 tonalElevation = 0.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 color = MaterialTheme.colorScheme.surface
             ) {
                 Row(
@@ -309,12 +311,13 @@ fun FloatingDock(
                 modifier = Modifier.align(Alignment.BottomCenter)
             ) {
                 Surface(
-                    shape = CircleShape,
+                    shape = DockShape,
                     shadowElevation = 8.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(CircleShape)
+                        .clip(DockShape)
                         .clickable { collapsed = false }
                         .semantics { contentDescription = "Mở thanh điều hướng" }
                 ) {
@@ -344,13 +347,13 @@ private fun DockButton(
     Box(
         modifier = Modifier
             .size(ButtonSize)
-            .clip(CircleShape)
+            .clip(DockShape)
             .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent)
             .then(modifier)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
-        content(if (selected) MaterialTheme.colorScheme.primary else TextSecondary)
+        content(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

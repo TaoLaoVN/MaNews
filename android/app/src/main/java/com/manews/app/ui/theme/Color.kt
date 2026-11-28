@@ -2,34 +2,47 @@ package com.manews.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val RedPrimary = Color(0xFFD32F2F)
-/** Lighter red for dark backgrounds (contrast >= 4.5:1 on #0F172A). */
-val RedPrimaryDark = Color(0xFFEF5350)
-val RedDark = Color(0xFF9A0007)
-val SlateBackground = Color(0xFFF8FAFC)
+// Sharp Tech & Finance Pro: electric amber is the main accent, red is reserved for telemetry / alerts.
+val AmberTerminal = Color(0xFFC2410C)      // light theme primary (white text on it: ~5:1)
+val AmberTerminalDark = Color(0xFFFF9F1A)  // dark theme primary (electric orange-amber)
+
+val RedPrimary = Color(0xFFE11D48)         // telemetry red, light theme
+val RedPrimaryDark = Color(0xFFFB7185)     // telemetry red, dark theme
+val RedDark = Color(0xFF9F1239)
+
+// Light Theme (Daylight Terminal)
+val SlateBackground = Color(0xFFF3F4F6)
 val SlateCard = Color(0xFFFFFFFF)
 val SlateBorder = Color(0xFFE2E8F0)
+val SlateBorderSubtle = Color(0xFFF1F5F9)
 val TextPrimary = Color(0xFF0F172A)
-val TextSecondary = Color(0xFF64748B)
+val TextSecondaryLight = Color(0xFF64748B)
 
-// Highlight type tint colors
-val MetricBgLight = Color(0xFFEFF6FF)
-val MetricTextLight = Color(0xFF1E40AF)
-val MetricBadge = Color(0xFF2563EB)
+// Highlight type tint colors (Metrics / Quotes / Leads)
+val MetricBgLight = Color(0xFFF0FDF4)
+val MetricTextLight = Color(0xFF15803D)
+val MetricBadge = Color(0xFF16A34A)
 
-val QuoteBgLight = Color(0xFFFFF7ED)
-val QuoteTextLight = Color(0xFF9A3412)
-val QuoteBadge = Color(0xFFEA580C)
+val QuoteBgLight = Color(0xFFFFFBEB)
+val QuoteTextLight = Color(0xFFB45309)
+val QuoteBadge = Color(0xFFD97706)
 
-val LeadBgLight = Color(0xFFF3E8FF)
-val LeadTextLight = Color(0xFF6B21A8)
-val LeadBadge = Color(0xFF9333EA)
+val LeadBgLight = Color(0xFFFFF1F2)
+val LeadTextLight = Color(0xFFBE123C)
+val LeadBadge = Color(0xFFE11D48)
 
-// Dark Theme Colors
-val SlateBackgroundDark = Color(0xFF0F172A)
-val SlateCardDark = Color(0xFF1E293B)
-val TextPrimaryDark = Color(0xFFF8FAFC)
-val TextSecondaryDark = Color(0xFF94A3B8)
-val MetricBgDark = Color(0xFF1E3A8A)
-val QuoteBgDark = Color(0xFF7C2D12)
-val LeadBgDark = Color(0xFF581C87)
+// Dark Theme (Obsidian: neutral graphite, no blue cast)
+val SlateBackgroundDark = Color(0xFF121316)
+val SlateCardDark = Color(0xFF1A1C20)
+val SlateSurfaceVariantDark = Color(0xFF22252A)
+val SlateBorderDark = Color(0xFF2A2D33)
+val SlateBorderHighlightDark = Color(0xFF3A3E46)
+val TextPrimaryDark = Color(0xFFECEEF1)
+val TextSecondaryDark = Color(0xFFA0A5AE)
+
+val MetricBgDark = Color(0xFF0B2A18)
+val MetricTextDark = Color(0xFF4ADE80)
+val MetricBadgeDark = Color(0xFF22C55E)
+
+val QuoteBgDark = Color(0xFF3A2208)
+val LeadBgDark = Color(0xFF3F0A16)

@@ -49,7 +49,6 @@ import com.manews.app.data.local.ArticleEntity
 import com.manews.app.data.local.UserPreferences
 import com.manews.app.data.repository.NewsRepository
 import com.manews.app.ui.feed.ArticleCard
-import com.manews.app.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
 
 /** Articles the user bookmarked from the detail screen, newest saved first. */
@@ -101,7 +100,7 @@ fun SavedScreen(
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 Text(
                     "Chưa có bài nào được lưu.\nChạm biểu tượng đánh dấu trong bài để lưu đọc sau.",
-                    color = TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
