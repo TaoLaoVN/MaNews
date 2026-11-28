@@ -10,7 +10,7 @@ import {
 import { rankRelated, RelCandidate, RelatedArticle } from './related';
 import { ModerationAction, moderateArticle } from './moderation';
 import { TelegramUpdate, handleTelegramUpdate, isValidWebhookSecret } from './telegram';
-import { getForeignQuota, listSources } from './settings';
+import { getForeignQuota, listPausedSources, listSources } from './settings';
 import { buildReportText, runHealthCheck, runMorningReport } from './monitor';
 import { retentionDays } from './retention';
 
@@ -270,10 +270,11 @@ export default {
           return jsonResponse({ error: 'Unauthorized: Invalid or missing X-Ingest-Key' }, 401);
         }
         const sources = await listSources(env);
+        const paused = await listPausedSources(env).catch(() => [] as string[]);
         return jsonResponse({
           // null = not chosen yet, or monitor_state missing: the crawler then uses its own default
           foreign_per_feed: await getForeignQuota(env).catch(() => null),
-          disabled_sources: sources.filter((s) => !s.is_active).map((s) => s.id),
+          disabled_sources: sources.filter((s) => !s.is_active || paused.includes(s.id)).map((s) => s.id),
         });
       }
 

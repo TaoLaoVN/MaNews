@@ -22,7 +22,8 @@ import {
   listSources,
   parseForeignQuota,
   setForeignQuota,
-  setSourceActive,
+  listPausedSources,
+  setSourcePaused,
 } from './settings.ts';
 import { buildReportText, buildStatusText, callTelegram, healthSummary } from './monitor.ts';
 
@@ -56,9 +57,9 @@ export const HELP_TEXT = [
   '/status : tình trạng dữ liệu: số bài theo từng nguồn, bài chưa dịch theo nguồn, giờ nạp gần nhất (giờ VN)',
   '/report : báo cáo sáng ngay bây giờ',
   '/health : hệ thống có đang nạp bài không',
-  '/sources : danh sách báo đang bật/tắt và số bài nước ngoài mỗi lần quét',
+  '/sources : danh sách báo đang lấy hay đã ngừng, và số bài nước ngoài mỗi lần quét',
   `/foreign <0-${MAX_FOREIGN_PER_FEED}> : số bài nước ngoài mỗi chuyên mục mỗi lần quét (0 = ngừng lấy)`,
-  '/source on|off <mã báo> : bật hoặc tắt một báo (tắt thì bài của báo đó cũng ẩn khỏi app)',
+  '/source on|off <mã báo> : lấy lại hoặc ngừng lấy bài của một báo (bài đã có vẫn hiển thị)',
   '',
   `Một lệnh nhận tối đa ${MAX_IDS} id. Bài biến mất khỏi app sau tối đa vài phút (cache) và khỏi bộ nhớ máy người dùng ở lần làm mới tiếp theo.`,
 ].join('\n');
@@ -100,7 +101,7 @@ export const BOT_COMMANDS = [
   { command: 'health', description: 'Hệ thống có đang nạp bài không' },
   { command: 'sources', description: 'Danh sách báo và cấu hình bài nước ngoài' },
   { command: 'foreign', description: 'Đổi số bài nước ngoài mỗi lần quét (0-10)' },
-  { command: 'source', description: 'Bật hoặc tắt một báo: /source off bbc' },
+  { command: 'source', description: 'Ngừng hoặc lấy lại một báo: /source off bbc' },
   { command: 'menu', description: 'Hiện lại bàn phím lệnh nhanh' },
   { command: 'help', description: 'Danh sách lệnh' },
 ];
@@ -206,10 +207,10 @@ async function answer(update: TelegramUpdate, env: Env): Promise<string | null> 
       return buildStatusText(env);
 
     case 'sources':
-      return formatSources(await listSources(env), await getForeignQuota(env));
+      return formatSources(await listSources(env), await getForeignQuota(env), await listPausedSources(env));
 
     case 'foreign': {
-      if (args.length === 0) return formatSources(await listSources(env), await getForeignQuota(env));
+      if (args.length === 0) return formatSources(await listSources(env), await getForeignQuota(env), await listPausedSources(env));
       const n = args.length === 1 ? parseForeignQuota(args[0]) : null;
       if (n === null) return `Cú pháp: /foreign <số từ 0 đến ${MAX_FOREIGN_PER_FEED}>. Ví dụ: /foreign 2`;
       await setForeignQuota(env, n);
@@ -223,11 +224,11 @@ async function answer(update: TelegramUpdate, env: Env): Promise<string | null> 
       if (args.length !== 2 || (action !== 'on' && action !== 'off')) {
         return 'Cú pháp: /source on|off <mã báo>. Ví dụ: /source off bbc. Xem mã báo bằng /sources';
       }
-      const name = await setSourceActive(env, id, action === 'on');
+      const name = await setSourcePaused(env, id, action === 'off');
       if (!name) return `Không có báo nào mã "${id}". Xem mã báo bằng /sources`;
       return action === 'on'
         ? `Đã bật ${name}: lấy bài lại từ lần quét kế tiếp.`
-        : `Đã tắt ${name}: ngừng lấy bài mới và ẩn bài của báo này khỏi app (sau tối đa vài phút do cache).`;
+        : `Đã ngừng lấy bài mới của ${name}, áp dụng từ lần quét kế tiếp. Bài đã có vẫn hiển thị đến khi hết hạn lưu.`;
     }
 
     case 'report':

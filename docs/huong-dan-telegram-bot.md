@@ -15,11 +15,11 @@ Bot này cho bạn (admin) ẩn hoặc xóa bài ngay từ Telegram. Bạn gõ l
 | `/status` | Tổng số bài và **số bài theo từng nguồn** (kèm số bài mới 24 giờ, nguồn đã tắt có ghi chú), **bài chưa dịch theo từng nguồn**, giờ nạp bài gần nhất (**giờ Việt Nam**), số bài đang ẩn và đã xóa |
 | `/report` | Báo cáo sáng ngay bây giờ (bài mới theo nguồn, hàng chờ dịch, quota Gemini, bài đang ẩn) |
 | `/health` | Hệ thống có đang nạp bài không, bài mới nhất cách đây bao lâu |
-| `/sources` | Danh sách báo đang bật/tắt và số bài nước ngoài mỗi lần quét (nút 🗞 Nguồn tin) |
+| `/sources` | Danh sách báo đang lấy hay đã ngừng, và số bài nước ngoài mỗi lần quét (nút 🗞 Nguồn tin) |
 | `/foreign 2` | Số bài tối đa cho **mỗi chuyên mục** của báo nước ngoài trong một lần quét (0 đến 10, mặc định 3; 0 = ngừng lấy bài nước ngoài mới) |
-| `/source off bbc` | Tắt một báo: ngừng lấy bài mới **và ẩn bài của báo đó khỏi app**. Bật lại bằng `/source on bbc` |
+| `/source off bbc` | **Ngừng lấy bài mới** của một báo; bài đã có **vẫn hiển thị** đến khi hết hạn lưu. Lấy lại bằng `/source on bbc` |
 
-`/foreign` và `/source` có hiệu lực từ lần quét kế tiếp của crawler (riêng việc ẩn bài khi tắt báo có hiệu lực sau tối đa vài phút do cache). Khi `/foreign 0`, giám sát không cảnh báo báo nước ngoài im lặng. Bật lại một báo đã tắt lâu có thể gây một cảnh báo "im lặng quá 12 giờ" trước khi crawler kịp lấy bài. `/foreign` cần bảng `monitor_state` (migration 0008).
+`/foreign` và `/source` có hiệu lực từ lần quét kế tiếp của crawler. Khi `/foreign 0`, giám sát không cảnh báo báo nước ngoài im lặng. Lấy lại một báo đã ngừng lâu có thể gây một cảnh báo "im lặng quá 12 giờ" trước khi crawler kịp lấy bài. `/foreign` và `/source` cần bảng `monitor_state` (migration 0008).
 
 Một lệnh nhận tối đa 10 id, cách nhau bằng dấu cách (ví dụ `/hide a_111 a_222`).
 

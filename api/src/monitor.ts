@@ -9,7 +9,7 @@
  *   - every day 07:00 VN: report (articles per source, translation backlog, Gemini use, hidden/deleted).
  * Alert state lives in `monitor_state` so an incident is announced once, not every 15 minutes.
  */
-import { getForeignQuota } from './settings.ts';
+import { getForeignQuota, listPausedSources } from './settings.ts';
 import type { Env } from './types.ts';
 import { retentionDays } from './retention.ts';
 
@@ -202,7 +202,9 @@ async function sourceFreshness(env: Env): Promise<SourceFreshness[]> {
      WHERE s.is_active = 1${skipForeign ? " AND s.lang = 'vi'" : ''}
      GROUP BY s.id ORDER BY s.name`
   ).all<SourceFreshness>();
-  return res.results || [];
+  // Sources stopped with /source off are silent on purpose too.
+  const paused = await listPausedSources(env).catch(() => [] as string[]);
+  return (res.results || []).filter((s) => !paused.includes(s.id));
 }
 
 function silentMinutes(newest: string | null, nowMs: number): number {
