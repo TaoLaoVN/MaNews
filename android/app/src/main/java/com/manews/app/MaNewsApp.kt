@@ -7,6 +7,7 @@ import com.manews.app.data.local.UserPreferences
 import com.manews.app.data.repository.NewsRepository
 import com.manews.app.data.translate.OnDeviceTranslator
 import com.manews.app.listen.ArticleListener
+import com.manews.app.update.AppUpdater
 
 class MaNewsApp : Application() {
 
@@ -28,5 +29,14 @@ class MaNewsApp : Application() {
 
     val listener: ArticleListener by lazy {
         ArticleListener(this, repository, preferences)
+    }
+
+    val updater: AppUpdater by lazy {
+        AppUpdater(this, preferences)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        if (BuildConfig.SELF_UPDATE) updater.check(manual = false)
     }
 }

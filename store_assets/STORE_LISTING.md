@@ -20,8 +20,8 @@ Cập nhật 13/11/2026. File này gom mọi thứ cần dán hoặc tải lên 
 
 ## 1. Gói phát hành
 
-* **Tệp tải lên Play Console:** `D:\MaNews\android\app\build\outputs\bundle\release\app-release.aab` (Android App Bundle, khoảng 31 MB).
-* Bản APK tương ứng (chỉ để thử trên máy, không tải lên Play): `D:\MaNews\android\app\build\outputs\apk\release\app-release.apk`.
+* **Tệp tải lên Play Console:** `D:\MaNews\android\app\build\outputs\bundle\playRelease\app-play-release.aab` (Android App Bundle, khoảng 31 MB).
+* Bản APK tương ứng (chỉ để thử trên máy, không tải lên Play): `D:\MaNews\android\app\build\outputs\apk\play\release\app-play-release.apk`.
 * **Phiên bản:** `1.1.0`, `versionCode 2`. Mỗi lần tải lên bản mới phải tăng `versionCode` (sửa trong `android/app/build.gradle.kts`).
 * **API:** `compileSdk 36`, `targetSdk 36`, `minSdk 24` (Android 7.0).
 * **Quyền khai báo trong ứng dụng:** chỉ `INTERNET` và `ACCESS_NETWORK_STATE`.
@@ -30,7 +30,7 @@ Cập nhật 13/11/2026. File này gom mọi thứ cần dán hoặc tải lên 
 * **Cách build lại:**
   ```bash
   cd D:\MaNews\android
-  ./gradlew :app:bundleRelease :app:assembleRelease
+  ./gradlew :app:bundlePlayRelease :app:assemblePlayRelease
   ```
 
 ---

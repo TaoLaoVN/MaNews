@@ -25,6 +25,8 @@ MaNews **KHÔNG** thu thập thông tin nhận dạng cá nhân của người d
 ## 4. Lưu trữ trên thiết bị của bạn
 Ứng dụng dùng bộ nhớ trên máy (cơ sở dữ liệu cục bộ và tùy chọn) để lưu tạm các bản tóm tắt giúp đọc khi mất mạng, danh sách bài đã lưu và cài đặt giao diện (chế độ tối, cỡ chữ, ngôn ngữ hiển thị). Các dữ liệu này **chỉ nằm trên máy bạn** và không được gửi cho chúng tôi. Bạn xóa chúng bằng cách xóa dữ liệu ứng dụng trong Cài đặt của Android. Nếu bạn bật sao lưu của Android, hệ điều hành có thể sao lưu dữ liệu ứng dụng vào tài khoản Google của bạn; chúng tôi không truy cập dữ liệu đó.
 
+Bản APK tải từ trang của MaNews (không qua Google Play) hỏi máy chủ tải về của chúng tôi xem có phiên bản mới khi khởi động và chỉ tải bản cập nhật khi bạn đồng ý; yêu cầu này không kèm dữ liệu cá nhân, máy chủ chỉ thấy thông tin kết nối thông thường như địa chỉ IP.
+
 ## 5. Dịch tự động và nội dung do AI tạo
 - **Tin trong nước:** các ý chính và câu nổi bật được chọn tự động bằng thuật toán, giữ nguyên văn câu của báo, không dùng AI viết lại.
 - **Tin quốc tế:** bản dịch tiếng Việt do mô hình AI thực hiện trên máy chủ của chúng tôi từ nội dung bài báo công khai; quá trình này không dùng dữ liệu của bạn. Bản dịch có thể có sai sót, vì vậy ứng dụng ghi rõ và luôn cho xem câu gốc cùng liên kết tới bài đầy đủ.

@@ -16,3 +16,5 @@
 # Converters use object : TypeToken<List<String>>() {} - R8 must keep the generic superclass signature
 -keep class com.google.gson.reflect.TypeToken { *; }
 -keep class * extends com.google.gson.reflect.TypeToken
+# The update manifest is read with Gson
+-keep class com.manews.app.update.UpdateManifest { *; }

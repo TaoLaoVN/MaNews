@@ -40,12 +40,17 @@ import androidx.compose.ui.unit.sp
 import com.manews.app.data.local.AppThemeMode
 import com.manews.app.data.local.FontSizeScale
 import com.manews.app.data.local.ReadCardStyle
+import com.manews.app.BuildConfig
 import com.manews.app.data.local.UserPreferences
+import com.manews.app.ui.common.UpdateCard
+import com.manews.app.update.AppUpdater
+import com.manews.app.update.installedVersion
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AboutScreen(
     preferences: UserPreferences,
+    updater: AppUpdater,
     onBackClick: () -> Unit,
     onOpenSaved: () -> Unit,
     onOpenUrl: (String) -> Unit
@@ -116,13 +121,15 @@ fun AboutScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Phiên bản 1.0.0",
+                        text = "Phiên bản ${context.installedVersion().name}",
                         style = MaterialTheme.typography.labelSmall.copy(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     )
                 }
             }
+
+            if (BuildConfig.SELF_UPDATE) UpdateCard(updater)
 
             // Saved articles
             Card(

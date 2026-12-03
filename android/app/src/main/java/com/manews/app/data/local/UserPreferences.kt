@@ -177,6 +177,11 @@ class UserPreferences(context: Context) {
         _dockHintSeen.value = true
     }
 
+    /** versionCode of the update the user answered "later" to; it is not offered on start again. */
+    var postponedUpdate: Int
+        get() = prefs.getInt(KEY_POSTPONED_UPDATE, 0)
+        set(value) = prefs.edit().putInt(KEY_POSTPONED_UPDATE, value).apply()
+
     private fun loadLangMode(): ArticleLangMode {
         val name = prefs.getString(KEY_LANG_MODE, ArticleLangMode.VI.name)
         return try {
@@ -245,6 +250,7 @@ class UserPreferences(context: Context) {
         private const val KEY_READ_IDS = "read_article_ids"
         private const val KEY_READ_CARD_STYLE = "read_card_style"
         private const val KEY_HIDDEN_ARTICLE_IDS = "hidden_article_ids"
+        private const val KEY_POSTPONED_UPDATE = "postponed_update_version"
         private const val MAX_READ_IDS = 1000
         private const val MAX_HIDDEN_IDS = 1000
     }

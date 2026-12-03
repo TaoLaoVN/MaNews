@@ -16,8 +16,14 @@ android {
         applicationId = "com.manews.app"
         minSdk = 24
         targetSdk = 36 // Google Play: new apps and updates must target API 36 from 2026-08-31
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0"
+
+        // Folder holding MaNews-update.json and the APKs it may point to
+        buildConfigField(
+            "String", "UPDATE_BASE_URL",
+            "\"${providers.gradleProperty("manews.updateBaseUrl").getOrElse("https://downloads.mahung.space/")}\""
+        )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -55,6 +61,21 @@ android {
         }
     }
 
+    // direct: the APK handed out on manews.mahung.space, which updates itself.
+    // play: Google Play delivers updates and does not allow self-updating apps.
+    flavorDimensions += "channel"
+    productFlavors {
+        create("direct") {
+            dimension = "channel"
+            isDefault = true
+            buildConfigField("boolean", "SELF_UPDATE", "true")
+        }
+        create("play") {
+            dimension = "channel"
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -66,6 +87,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

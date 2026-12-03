@@ -966,6 +966,7 @@ export default {
   <p>Để tải tin, ứng dụng gửi yêu cầu HTTPS tới máy chủ MaNews chạy trên nền tảng Cloudflare. Như mọi dịch vụ Internet, hạ tầng Cloudflare xử lý địa chỉ IP và thông tin kỹ thuật của yêu cầu để chuyển dữ liệu và chống lạm dụng, theo chính sách của Cloudflare. <strong>Máy chủ MaNews không lưu địa chỉ IP hay mã định danh thiết bị của bạn</strong> và không dùng chúng để nhận diện hay theo dõi bạn. Máy chủ chỉ lưu bản tóm tắt các bài báo công khai, <strong>trong 3 ngày</strong> rồi tự xóa.</p>
   <h2>4. Lưu trữ trên thiết bị của bạn</h2>
   <p>Ứng dụng dùng bộ nhớ trên máy (cơ sở dữ liệu cục bộ và tùy chọn) để lưu tạm các bản tóm tắt giúp đọc khi mất mạng, danh sách bài đã lưu và cài đặt giao diện (chế độ tối, cỡ chữ, ngôn ngữ hiển thị). Các dữ liệu này <strong>chỉ nằm trên máy bạn</strong> và không được gửi cho chúng tôi. Bạn xóa chúng bằng cách xóa dữ liệu ứng dụng trong Cài đặt của Android. Nếu bạn bật sao lưu của Android, hệ điều hành có thể sao lưu dữ liệu ứng dụng vào tài khoản Google của bạn; chúng tôi không truy cập dữ liệu đó.</p>
+  <p>Bản APK tải từ trang của MaNews (không qua Google Play) hỏi máy chủ tải về của chúng tôi xem có phiên bản mới khi khởi động và chỉ tải bản cập nhật khi bạn đồng ý; yêu cầu này không kèm dữ liệu cá nhân, máy chủ chỉ thấy thông tin kết nối thông thường như địa chỉ IP.</p>
   <h2>5. Dịch tự động và nội dung do AI tạo</h2>
   <ul>
     <li><strong>Tin trong nước:</strong> các ý chính và câu nổi bật được chọn tự động bằng thuật toán, giữ nguyên văn câu của báo, không dùng AI viết lại.</li>

@@ -30,6 +30,7 @@ import com.manews.app.data.local.AppThemeMode
 import com.manews.app.ui.about.AboutScreen
 import com.manews.app.ui.common.ListenBar
 import com.manews.app.ui.common.ListenNotices
+import com.manews.app.ui.common.UpdateDialog
 import com.manews.app.ui.detail.ArticleDetailScreen
 import com.manews.app.ui.detail.ArticleDetailViewModel
 import com.manews.app.ui.feed.FeedScreen
@@ -160,6 +161,7 @@ class MainActivity : ComponentActivity() {
                                     composable(Screen.About.route) {
                                         AboutScreen(
                                             preferences = preferences,
+                                            updater = app.updater,
                                             onBackClick = {
                                                 navController.popBackStack()
                                             },
@@ -177,6 +179,7 @@ class MainActivity : ComponentActivity() {
                             }
                             ListenNotices(listener, Modifier.align(Alignment.BottomCenter))
                         }
+                        if (BuildConfig.SELF_UPDATE) UpdateDialog(app.updater)
                     }
                 }
             }
