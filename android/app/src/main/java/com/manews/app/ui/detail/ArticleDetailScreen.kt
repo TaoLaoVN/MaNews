@@ -25,6 +25,7 @@ import com.manews.app.data.local.FontSizeScale
 import com.manews.app.data.local.UserPreferences
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +48,7 @@ import com.manews.app.ui.common.ChromeCustomTabHelper
 import com.manews.app.ui.common.ImpactBadge
 import com.manews.app.ui.common.LangModeChip
 import com.manews.app.ui.common.SentimentBadge
+import com.manews.app.ui.common.ZoomableImageViewer
 import com.manews.app.ui.common.categoryLabel
 import com.manews.app.ui.common.langDisplayName
 import com.manews.app.ui.common.langModeOriginalLabel
@@ -81,6 +83,8 @@ fun ArticleDetailScreen(
     val bookmarks by preferences.bookmarkIds.collectAsState()
     val articleWithHighlights = uiState.articleWithHighlights
     val article = articleWithHighlights?.article
+    var viewedImage by rememberSaveable { mutableStateOf<String?>(null) }
+    viewedImage?.let { url -> ZoomableImageViewer(url = url, onDismiss = { viewedImage = null }) }
 
     // Read aloud: stops when the reader leaves the article, backgrounds the app or switches language
     val speaker = remember { ArticleSpeaker(context.applicationContext) }
@@ -365,6 +369,7 @@ fun ArticleDetailScreen(
                                 .fillMaxWidth()
                                 .height(210.dp)
                                 .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClickLabel = "Xem ảnh toàn màn hình") { viewedImage = article.thumbnail }
                         )
                     }
                 }

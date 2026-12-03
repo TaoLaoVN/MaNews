@@ -165,6 +165,16 @@ article section { margin-top: 0.5rem; }
 .title-original { color: var(--muted); font-style: italic; }
 .hint { color: var(--muted); font-size: 0.85rem; }
 .hero { aspect-ratio: 16 / 9; overflow: hidden; border-radius: 0.8rem; background: var(--soft); }
+.zoom { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.zoom:focus-visible { outline-offset: -2px; }
+
+/* Xem ảnh toàn màn hình */
+.viewer { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: #000; color: #fff; }
+.viewer-stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; cursor: grab; }
+.viewer-stage img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.viewer-close { position: absolute; top: max(0.75rem, env(safe-area-inset-top)); right: max(0.75rem, env(safe-area-inset-right)); width: 3rem; height: 3rem; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.55); color: #fff; font: inherit; font-size: 1.25rem; cursor: pointer; }
+.viewer-error { position: absolute; inset: 50% 1.5rem auto; text-align: center; }
+
 .summary { background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 0.6rem; padding: 1rem; }
 .summary ul { list-style: disc; padding-left: 1.2rem; display: grid; gap: 0.6rem; font-size: 1.05rem; }
 .link { font: inherit; font-size: 0.8rem; background: none; border: 0; padding: 0.2rem 0; color: var(--accent); text-decoration: underline; cursor: pointer; }
