@@ -1,9 +1,6 @@
 package com.manews.app.ui.detail
 
-import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
-import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -37,12 +34,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.compose.AsyncImage
 import com.manews.app.data.local.ArticleLangMode
+import com.manews.app.listen.ArticleListener
 import com.manews.app.data.local.HighlightEntity
-import com.manews.app.data.local.SpeechRate
 import com.manews.app.ui.common.ArticleSkeleton
 import com.manews.app.ui.common.ChromeCustomTabHelper
 import com.manews.app.ui.common.ImpactBadge
@@ -58,7 +53,6 @@ import com.manews.app.ui.common.hasGeminiTranslation
 import com.manews.app.ui.common.isForeign
 import com.manews.app.ui.common.pair
 import com.manews.app.ui.common.shown
-import com.manews.app.ui.common.speechSegments
 import com.manews.app.ui.common.takeawayPairs
 import com.manews.app.ui.common.titlePair
 import androidx.compose.foundation.BorderStroke
@@ -72,6 +66,7 @@ import com.manews.app.ui.theme.*
 fun ArticleDetailScreen(
     viewModel: ArticleDetailViewModel,
     preferences: UserPreferences,
+    listener: ArticleListener,
     onBackClick: () -> Unit,
     onOpenOriginal: (String) -> Unit,
     onOpenArticle: (String) -> Unit = {}
@@ -86,29 +81,11 @@ fun ArticleDetailScreen(
     var viewedImage by rememberSaveable { mutableStateOf<String?>(null) }
     viewedImage?.let { url -> ZoomableImageViewer(url = url, onDismiss = { viewedImage = null }) }
 
-    // Read aloud: stops when the reader leaves the article, backgrounds the app or switches language
-    val speaker = remember { ArticleSpeaker(context.applicationContext) }
-    val isSpeaking by speaker.isSpeaking.collectAsState()
-    val speechNotice by speaker.notice.collectAsState()
-    val speechRate by preferences.speechRate.collectAsState()
-    val snackbarHost = remember { SnackbarHostState() }
-    LaunchedEffect(speechRate) { speaker.setRate(speechRate.rate) }
-    DisposableEffect(speaker) { onDispose { speaker.shutdown() } }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { speaker.stop() }
-    LaunchedEffect(langMode) { speaker.stop() }
-    LaunchedEffect(speechNotice) {
-        val notice = speechNotice ?: return@LaunchedEffect
-        val result = snackbarHost.showSnackbar(
-            message = notice.message,
-            actionLabel = if (notice.offerVoiceInstall) "Cài giọng đọc" else null,
-            duration = SnackbarDuration.Long
-        )
-        if (result == SnackbarResult.ActionPerformed) openVoiceSettings(context)
-        speaker.consumeNotice()
-    }
+    // Reading carries on in the background; the listen bar under the screen has the rest of the controls
+    val listenState by listener.state.collectAsState()
+    val isSpeaking = listenState.isActive && listenState.articleId == article?.id
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHost) },
         topBar = {
             Column {
             TopAppBar(
@@ -176,28 +153,13 @@ fun ArticleDetailScreen(
                     shadowElevation = 8.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column {
-                    if (isSpeaking) {
-                        SpeechRateRow(selected = speechRate, onSelected = { preferences.setSpeechRate(it) })
-                    }
                     Row(
                         modifier = Modifier.padding(16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedIconButton(
                             onClick = {
-                                if (isSpeaking) {
-                                    speaker.stop()
-                                } else {
-                                    speaker.play(
-                                        speechSegments(
-                                            article,
-                                            articleWithHighlights.highlights,
-                                            uiState.machineTranslations,
-                                            langMode
-                                        )
-                                    )
-                                }
+                                if (isSpeaking) listener.stop() else listener.start(article.id)
                             },
                             modifier = Modifier.size(48.dp),
                             shape = RoundedCornerShape(6.dp),
@@ -232,7 +194,6 @@ fun ArticleDetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
                     }
                 }
             }
@@ -547,38 +508,6 @@ fun ArticleDetailScreen(
                     Spacer(modifier = Modifier.height(40.dp))
                 }
             }
-        }
-    }
-}
-
-/** Speed choice, shown above the bottom bar while an article is being read. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SpeechRateRow(selected: SpeechRate, onSelected: (SpeechRate) -> Unit) {
-    Row(
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "Tốc độ đọc",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        SpeechRate.entries.forEach { rate ->
-            FilterChip(selected = rate == selected, onClick = { onSelected(rate) }, label = { Text(rate.title) })
-        }
-    }
-}
-
-/** The engine's voice download screen, or the system text-to-speech settings when it has none. */
-private fun openVoiceSettings(context: Context) {
-    for (action in listOf(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA, "com.android.settings.TTS_SETTINGS")) {
-        try {
-            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
-        } catch (_: ActivityNotFoundException) {
-            // try the next screen
         }
     }
 }

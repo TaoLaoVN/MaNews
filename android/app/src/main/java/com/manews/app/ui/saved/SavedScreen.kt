@@ -58,7 +58,8 @@ fun SavedScreen(
     repository: NewsRepository,
     preferences: UserPreferences,
     onBackClick: () -> Unit,
-    onArticleClick: (String) -> Unit
+    /** The opened article and the ids of the list it was opened from. */
+    onArticleClick: (String, List<String>) -> Unit
 ) {
     val ids by preferences.bookmarkIds.collectAsState()
     val langMode by preferences.langMode.collectAsState()
@@ -197,7 +198,7 @@ fun SavedScreen(
                             mode = langMode,
                             machine = emptyMap(),
                             isBookmarked = true,
-                            onClick = { onArticleClick(article.id) }
+                            onClick = { onArticleClick(article.id, articles.map { it.id }) }
                         )
                     }
                 }

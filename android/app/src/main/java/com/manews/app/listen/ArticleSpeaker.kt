@@ -1,44 +1,37 @@
-package com.manews.app.ui.detail
+package com.manews.app.listen
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.manews.app.ui.common.SpeechSegment
 import com.manews.app.ui.common.speechLangName
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 
 /** A message for the reader; [offerVoiceInstall] adds a shortcut to the system's voice data screen. */
 data class SpeechNotice(val message: String, val offerVoiceInstall: Boolean = false)
 
 /**
- * Reads article passages with the device's text-to-speech engine. The engine is only started on the first
- * play. All public methods must be called on the main thread; call [shutdown] when the screen goes away.
+ * Speaks the passages of one article with the device's text-to-speech engine. The engine is only started on
+ * the first play. All public methods must be called on the main thread.
+ *
+ * [onFinished]: the last passage was spoken. [onFailed]: nothing more will be spoken.
+ * [onWarning]: some passages are skipped but reading goes on.
  */
-class ArticleSpeaker(private val context: Context) {
-
-    private val _isSpeaking = MutableStateFlow(false)
-    val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
-
-    private val _notice = MutableStateFlow<SpeechNotice?>(null)
-    val notice: StateFlow<SpeechNotice?> = _notice.asStateFlow()
+class ArticleSpeaker(
+    private val context: Context,
+    private val onFinished: () -> Unit,
+    private val onFailed: (SpeechNotice) -> Unit,
+    private val onWarning: (SpeechNotice) -> Unit
+) {
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        // A call or another player took over: stop rather than talk over it
-        if (change < 0) stop()
-    }
-
     private var engine: TextToSpeech? = null
     private var engineReady = false
     private var pending: List<SpeechSegment> = emptyList()
+    private var pendingGap = false
     private var queued: List<SpeechSegment> = emptyList()
     private var position = 0
     private var rate = 1f
@@ -47,19 +40,26 @@ class ArticleSpeaker(private val context: Context) {
     private var session = 0
     private var lastUtteranceId: String? = null
 
-    fun play(segments: List<SpeechSegment>) {
+    /** [leadingGap] leaves a short silence first, to separate one article from the next. */
+    fun play(segments: List<SpeechSegment>, leadingGap: Boolean = false) {
         stop()
-        if (segments.isEmpty()) return
-        _isSpeaking.value = true
+        if (segments.isEmpty()) {
+            onFinished()
+            return
+        }
         pending = segments
+        pendingGap = leadingGap
         if (engineReady) speakPending() else if (engine == null) startEngine()
     }
+
+    /** What is left to say, starting again at the passage being spoken. */
+    fun remaining(): List<SpeechSegment> = if (queued.isNotEmpty()) queued.drop(position) else pending
 
     /** Applies right away: a reading in progress restarts the current passage at the new speed. */
     fun setRate(newRate: Float) {
         if (newRate == rate) return
         rate = newRate
-        if (queued.isNotEmpty()) play(queued.drop(position))
+        if (queued.isNotEmpty()) play(remaining())
     }
 
     fun stop() {
@@ -69,12 +69,6 @@ class ArticleSpeaker(private val context: Context) {
         position = 0
         lastUtteranceId = null
         engine?.stop()
-        releaseFocus()
-        _isSpeaking.value = false
-    }
-
-    fun consumeNotice() {
-        _notice.value = null
     }
 
     fun shutdown() {
@@ -123,20 +117,17 @@ class ArticleSpeaker(private val context: Context) {
         val readable = segments.filter { it.lang !in missing }
         if (missing.isNotEmpty()) {
             val names = missing.joinToString(", ") { speechLangName(it) }
-            val message = if (readable.isEmpty()) "Máy chưa có giọng đọc $names." else "Bỏ qua đoạn $names vì máy chưa có giọng đọc."
-            _notice.value = SpeechNotice(message, offerVoiceInstall = true)
+            if (readable.isEmpty()) {
+                fail(SpeechNotice("Máy chưa có giọng đọc $names.", offerVoiceInstall = true))
+                return
+            }
+            onWarning(SpeechNotice("Bỏ qua đoạn $names vì máy chưa có giọng đọc.", offerVoiceInstall = true))
         }
-        if (readable.isEmpty()) {
-            _isSpeaking.value = false
-            return
-        }
-
-        @Suppress("DEPRECATION") // AudioFocusRequest needs API 26, minSdk is 24
-        audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
 
         queued = readable
         lastUtteranceId = "$session:${readable.lastIndex}"
         tts.setSpeechRate(rate)
+        if (pendingGap) tts.playSilentUtterance(GAP_MILLIS, TextToSpeech.QUEUE_ADD, "gap")
         readable.forEachIndexed { index, segment ->
             tts.language = localeFor(segment.lang) // applies to the utterances queued after it
             if (tts.speak(segment.text, TextToSpeech.QUEUE_ADD, null, "$session:$index") != TextToSpeech.SUCCESS) {
@@ -154,7 +145,12 @@ class ArticleSpeaker(private val context: Context) {
         }
 
         override fun onDone(utteranceId: String?) {
-            mainHandler.post { if (utteranceId != null && utteranceId == lastUtteranceId) stop() }
+            mainHandler.post {
+                if (utteranceId != null && utteranceId == lastUtteranceId) {
+                    stop()
+                    onFinished()
+                }
+            }
         }
 
         @Deprecated("Deprecated in Java")
@@ -165,12 +161,7 @@ class ArticleSpeaker(private val context: Context) {
 
     private fun fail(notice: SpeechNotice) {
         stop()
-        _notice.value = notice
-    }
-
-    private fun releaseFocus() {
-        @Suppress("DEPRECATION")
-        audioManager.abandonAudioFocus(focusListener)
+        onFailed(notice)
     }
 
     private fun localeFor(lang: String): Locale = when (lang) {
@@ -180,6 +171,7 @@ class ArticleSpeaker(private val context: Context) {
     }
 
     private companion object {
+        const val GAP_MILLIS = 900L
         val READ_FAILED = SpeechNotice("Không đọc được bài. Kiểm tra giọng đọc của máy hoặc kết nối mạng.", offerVoiceInstall = true)
     }
 }

@@ -89,6 +89,15 @@ class UserPreferences(context: Context) {
         _speechRate.value = rate
     }
 
+    /** Whether reading goes on to the next article of the list. */
+    private val _continuousListen = MutableStateFlow(prefs.getBoolean(KEY_CONTINUOUS_LISTEN, false))
+    val continuousListen: StateFlow<Boolean> = _continuousListen.asStateFlow()
+
+    fun setContinuousListen(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CONTINUOUS_LISTEN, enabled).apply()
+        _continuousListen.value = enabled
+    }
+
     private val _langMode = MutableStateFlow(loadLangMode())
     val langMode: StateFlow<ArticleLangMode> = _langMode.asStateFlow()
 
@@ -229,6 +238,7 @@ class UserPreferences(context: Context) {
         private const val KEY_FONT_SIZE = "font_size"
         private const val KEY_IS_GRID_VIEW = "is_grid_view"
         private const val KEY_SPEECH_RATE = "speech_rate"
+        private const val KEY_CONTINUOUS_LISTEN = "continuous_listen"
         private const val KEY_LANG_MODE = "article_lang_mode"
         private const val KEY_BOOKMARKS = "bookmark_article_ids"
         private const val KEY_DOCK_HINT_SEEN = "dock_hint_seen"

@@ -9,7 +9,7 @@ import {
   safeUrl,
   withoutRemoved,
 } from "./core.js";
-import { createSpeaker, speechSegments, SPEECH_RATES } from "./speech.js";
+import { createSpeaker, nextInList, speechSegments, SPEECH_RATES } from "./speech.js";
 import { openViewer } from "./viewer.js";
 
 const API = "https://manews-api.mahung09-12.workers.dev";
@@ -190,6 +190,7 @@ function layoutSwitch() {
 function listing({ title, articles, emptyMessage, footer, banner }) {
   const query = search.value.trim();
   const shown = articles.filter((a) => matchesQuery(a, query));
+  browsing = shown.map((a) => a.id);
   return [
     banner,
     el("div", { class: "heading" }, el("h1", {}, query ? `Tìm “${query}” trong ${title}` : title), layoutSwitch()),
@@ -308,7 +309,18 @@ function showToast(message) {
 
 // Nút Nghe của bài đang mở; bài được vẽ lại nhiều lần nên trạng thái nằm ở speaker, không ở nút.
 let listenButton = null;
-const speaker = createSpeaker({ onChange: paintListenButton, onNotice: showToast });
+const speaker = createSpeaker({
+  onChange: paintListenButton,
+  onNotice: showToast,
+  onFinished: (id) => {
+    if (continuous) readNext(id);
+  },
+});
+let continuous = store.get("continuous", false) === true;
+let browsing = []; // id các bài của danh sách xem gần nhất: nghe liên tục đi dọc theo nó
+let autoPlayId = null; // bài sẽ tự đọc khi mở xong
+let nextButton = null;
+let continuousButton = null;
 let rateButton = null;
 let speechRate = SPEECH_RATES.find(([id]) => id === store.get("speechRate", "thuong")) ?? SPEECH_RATES[1];
 speaker?.setRate(speechRate[2]);
@@ -321,6 +333,30 @@ function paintListenButton() {
   // Nút tốc độ chỉ hiện khi đang đọc
   rateButton.hidden = !playing;
   rateButton.textContent = `Tốc độ: ${speechRate[1]}`;
+  nextButton.hidden = !playing || !nextInList(browsing, listenButton.dataset.article);
+  continuousButton.setAttribute("aria-pressed", String(continuous));
+}
+
+function readNext(id) {
+  const next = nextInList(browsing, id);
+  if (!next || route.view !== "article" || route.id !== id) return;
+  speaker.stop();
+  autoPlayId = next;
+  location.replace(articleHref(next)); // thay chỗ trong lịch sử: Quay lại vẫn về danh sách
+}
+
+function autoPlay(article) {
+  if (!speaker || autoPlayId !== article.id) return;
+  autoPlayId = null;
+  speaker.play(article.id, speechSegments(article));
+  // Không đọc được bài này (vd. thiếu giọng cho tiếng gốc): đi tiếp
+  if (speaker.activeId !== article.id && continuous) readNext(article.id);
+}
+
+function toggleContinuous() {
+  continuous = !continuous;
+  store.set("continuous", continuous);
+  paintListenButton();
 }
 
 function listenControl(article) {
@@ -331,8 +367,10 @@ function listenControl(article) {
     else speaker.play(article.id, speechSegments(article));
   });
   rateButton = el("button", { type: "button", class: "chip", onclick: nextRate });
+  nextButton = el("button", { type: "button", class: "chip", onclick: () => readNext(article.id) }, "⏭ Bài tiếp");
+  continuousButton = el("button", { type: "button", class: "chip", onclick: toggleContinuous }, "Nghe liên tục");
   paintListenButton();
-  return [listenButton, rateButton];
+  return [listenButton, nextButton, continuousButton, rateButton];
 }
 
 function nextRate() {
@@ -444,15 +482,25 @@ async function showArticle(id, token) {
       saved = saved.map((a) => (a.id === id ? article : a));
       store.set("saved", saved);
     }
-    if (token === renderToken) paintArticle(article, false);
+    if (token !== renderToken) return;
+    paintArticle(article, false);
+    autoPlay(article);
   } catch (error) {
     if (error.status === 404) {
       applyRemoved([id]);
       if (speaker?.activeId === id) speaker.stop();
     }
     if (token !== renderToken) return;
-    if (local && error.status !== 404) paintArticle(local, true);
-    else
+    if (local && error.status !== 404) {
+      paintArticle(local, true);
+      autoPlay(local);
+    } else if (autoPlayId === id && nextInList(browsing, id)) {
+      // Bài kế tiếp không còn hoặc không tải được: bỏ qua
+      const next = nextInList(browsing, id);
+      browsing = browsing.filter((other) => other !== id);
+      autoPlayId = next;
+      location.replace(articleHref(next));
+    } else
       view.replaceChildren(
         notice(
           error.status === 404 ? "Bài này không còn nữa (tin được giữ 3 ngày)." : "Không tải được bài viết. Kiểm tra kết nối mạng.",
@@ -476,6 +524,7 @@ function paintNav() {
 async function render() {
   const token = ++renderToken;
   route = parseRoute(location.hash);
+  if (autoPlayId && !(route.view === "article" && route.id === autoPlayId)) autoPlayId = null;
   // Rời bài đang đọc thì ngừng đọc
   if (speaker?.activeId && !(route.view === "article" && route.id === speaker.activeId)) speaker.stop();
   document.title = "MaNews — Đọc tin trọng tâm trong 30 giây";

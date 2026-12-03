@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSpeaker, normalizeVietnamese, pickVoice, speechSegments, splitText } from "../public/app/speech.js";
+import { createSpeaker, nextInList, normalizeVietnamese, pickVoice, speechSegments, splitText } from "../public/app/speech.js";
 
 test("đọc tiếng Việt khi bài đã dịch, tiếng gốc khi chưa", () => {
   const article = { lang: "en", title: "Tiêu đề &amp; hơn", title_original: "Title", takeaways: ["Ý một", " "], highlights: [{ text: "Điểm nhấn" }] };
@@ -40,6 +40,25 @@ test("đổi tốc độ khi đang đọc thì đọc tiếp từ đoạn hiện
   assert.equal(speaker.activeId, "a");
   synth.spoken[2].onend();
   assert.equal(speaker.activeId, null);
+});
+
+test("nghe liên tục: bài kế tiếp trong danh sách", () => {
+  assert.equal(nextInList(["a", "b"], "a"), "b");
+  assert.equal(nextInList(["a", "b"], "b"), null);
+  assert.equal(nextInList(["a", "b"], "x"), "a");
+  assert.equal(nextInList([], "x"), null);
+});
+
+test("chỉ báo đọc hết bài khi đọc tới cuối, không phải khi bấm dừng", () => {
+  const synth = fakeSynth([{ lang: "vi-VN" }]);
+  const finished = [];
+  const speaker = createSpeaker({ synth, Utterance, onChange: () => {}, onNotice: assert.fail, onFinished: (id) => finished.push(id) });
+  speaker.play("a", [{ text: "Một", lang: "vi" }]);
+  speaker.stop();
+  synth.spoken[0].onend();
+  speaker.play("b", [{ text: "Hai", lang: "vi" }]);
+  synth.spoken[1].onend();
+  assert.deepEqual(finished, ["b"]);
 });
 
 test("cắt đoạn dài mà không mất chữ", () => {

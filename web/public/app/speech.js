@@ -75,6 +75,15 @@ export function speechSegments(article) {
     .filter((segment) => segment.text);
 }
 
+/**
+ * Nghe liên tục: bài đứng sau `id` trong danh sách đang xem. Bài nằm ngoài danh sách (mở từ "bài liên quan")
+ * thì đọc tiếp từ đầu danh sách.
+ */
+export function nextInList(list, id) {
+  const index = list.indexOf(id);
+  return (index >= 0 ? list[index + 1] : list[0]) ?? null;
+}
+
 /** Cắt đoạn dài theo câu rồi theo từ: Chrome hay tự ngắt giữa chừng khi một lượt đọc quá dài. */
 export function splitText(text, max = MAX_CHUNK) {
   const chunks = [];
@@ -101,9 +110,10 @@ export function pickVoice(voices, lang) {
 
 /**
  * `onChange(id)`: id của bài đang đọc, hoặc null khi im lặng. `onNotice(message)`: lời nhắn cho người đọc.
+ * `onFinished(id)`: đã đọc hết bài (không gọi khi người đọc bấm dừng).
  * Trả về null nếu trình duyệt không có bộ đọc.
  */
-export function createSpeaker({ synth = globalThis.speechSynthesis, Utterance = globalThis.SpeechSynthesisUtterance, onChange, onNotice }) {
+export function createSpeaker({ synth = globalThis.speechSynthesis, Utterance = globalThis.SpeechSynthesisUtterance, onChange, onNotice, onFinished }) {
   if (!synth || !Utterance) return null;
   synth.getVoices(); // danh sách giọng nạp bất đồng bộ: gọi sớm để lúc bấm Nghe đã có
   let activeId = null;
@@ -171,7 +181,10 @@ export function createSpeaker({ synth = globalThis.speechSynthesis, Utterance = 
       return utterance;
     });
     queue.at(-1).onend = () => {
-      if (mine === session) stop();
+      if (mine !== session) return;
+      const done = activeId;
+      stop();
+      onFinished?.(done);
     };
     for (const utterance of queue) synth.speak(utterance);
   }

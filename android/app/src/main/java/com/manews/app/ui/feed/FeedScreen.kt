@@ -77,7 +77,8 @@ import androidx.compose.ui.text.font.FontFamily
 fun FeedScreen(
     viewModel: FeedViewModel,
     preferences: UserPreferences,
-    onArticleClick: (String) -> Unit,
+    /** The opened article and the ids of the list it was opened from. */
+    onArticleClick: (String, List<String>) -> Unit,
     onAboutClick: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -363,7 +364,7 @@ fun FeedScreen(
                                     isBookmarked = isSaved,
                                     onClick = {
                                         preferences.markRead(article.id)
-                                        onArticleClick(article.id)
+                                        onArticleClick(article.id, pageVisibleArticles.map { it.id })
                                     }
                                 )
                             }
@@ -513,7 +514,7 @@ fun FeedScreen(
                                         isBookmarked = isSaved,
                                         onClick = {
                                             preferences.markRead(article.id)
-                                            onArticleClick(article.id)
+                                            onArticleClick(article.id, pageVisibleArticles.map { it.id })
                                         }
                                     )
                                 }
