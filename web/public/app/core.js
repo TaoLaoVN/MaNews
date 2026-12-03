@@ -99,3 +99,24 @@ function decodeURIComponentSafe(value) {
     return value;
   }
 }
+
+export const MAX_ZOOM = 5;
+
+/**
+ * Phóng to/kéo ảnh đã đặt vừa khung. Toạ độ tính từ tâm khung; điểm ảnh nằm dưới `point` đứng yên khi phóng.
+ * Ảnh chỉ kéo được trong phần tràn ra ngoài khung, nên mép ảnh không bị hở.
+ */
+export function zoomImage(state, { factor = 1, point = { x: 0, y: 0 }, pan = { x: 0, y: 0 } }, viewport, image) {
+  const scale = Math.min(MAX_ZOOM, Math.max(1, state.scale * factor));
+  const ratio = scale / state.scale;
+  const fit = image.width && image.height ? Math.min(viewport.width / image.width, viewport.height / image.height) : 0;
+  const clamp = (value, size, frame) => {
+    const max = Math.max(0, (size * scale - frame) / 2);
+    return Math.min(max, Math.max(-max, value)) || 0;
+  };
+  return {
+    scale,
+    x: clamp(point.x - (point.x - state.x) * ratio + pan.x, fit ? image.width * fit : viewport.width, viewport.width),
+    y: clamp(point.y - (point.y - state.y) * ratio + pan.y, fit ? image.height * fit : viewport.height, viewport.height),
+  };
+}

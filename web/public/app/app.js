@@ -9,6 +9,7 @@ import {
   safeUrl,
   withoutRemoved,
 } from "./core.js";
+import { openViewer } from "./viewer.js";
 
 const API = "https://manews-api.mahung09-12.workers.dev";
 const PAGE_SIZE = 24;
@@ -118,13 +119,18 @@ function meta(article) {
   );
 }
 
-function image(article, className) {
+function image(article, className, { zoomable = false } = {}) {
   const src = safeUrl(article.thumbnail);
   if (!src) return null;
   const frame = el("div", { class: className });
   const img = el("img", { src, alt: "", loading: "lazy", referrerpolicy: "no-referrer" });
   img.addEventListener("error", () => frame.remove());
-  frame.append(img);
+  if (zoomable) {
+    const open = () => openViewer(src);
+    frame.append(el("button", { type: "button", class: "zoom", "aria-label": "Xem ảnh toàn màn hình", onclick: open }, img));
+  } else {
+    frame.append(img);
+  }
   return frame;
 }
 
@@ -335,7 +341,7 @@ function paintArticle(article, offline) {
         el("div", { class: "badges" }, badges(article)),
         translated && el("p", { class: "hint" }, "Bản dịch tiếng Việt do AI thực hiện, có thể có sai sót. Hãy xem bài gốc để đối chiếu."),
         article.lang !== "vi" && !translated && el("p", { class: "hint" }, "Bài này chưa có bản dịch tiếng Việt."),
-        image(article, "hero"),
+        image(article, "hero", { zoomable: true }),
         el(
           "section",
           { class: "summary" },

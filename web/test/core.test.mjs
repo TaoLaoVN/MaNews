@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decodeEntities, matchesQuery, mergeArticles, parseRoute, relativeTime, safeUrl, withoutRemoved } from "../public/app/core.js";
+import { decodeEntities, matchesQuery, mergeArticles, parseRoute, relativeTime, safeUrl, withoutRemoved, zoomImage, MAX_ZOOM } from "../public/app/core.js";
 
 test("safeUrl chỉ nhận http(s) và giải mã &amp;", () => {
   assert.equal(safeUrl("https://a.vn/x.png?w=0&amp;s=1"), "https://a.vn/x.png?w=0&s=1");
@@ -39,4 +39,18 @@ test("thời gian tương đối", () => {
   assert.equal(relativeTime("2026-12-03T09:59:40Z", now), "Vừa xong");
   assert.equal(relativeTime("2026-12-03T07:00:00Z", now), "3 giờ trước");
   assert.equal(relativeTime("sai", now), "");
+});
+
+test("phóng to ảnh: giới hạn tỉ lệ, giữ điểm đang chạm, không kéo hở mép", () => {
+  const viewport = { width: 1000, height: 2000 };
+  const image = { width: 1200, height: 600 }; // đặt vừa khung thành 1000 x 500
+  const start = { scale: 1, x: 0, y: 0 };
+  const zoom = (state, gesture) => zoomImage(state, gesture, viewport, image);
+  assert.equal(zoom(start, { factor: 100 }).scale, MAX_ZOOM);
+  assert.equal(zoom(start, { factor: 0.2 }).scale, 1);
+  assert.deepEqual(zoom(start, { pan: { x: 300, y: 300 } }), start);
+  assert.equal(zoom(start, { factor: 2, point: { x: 250, y: 0 } }).x, -250);
+  const dragged = zoom(zoom(start, { factor: 3 }), { pan: { x: 5000, y: 5000 } });
+  assert.deepEqual(dragged, { scale: 3, x: 1000, y: 0 });
+  assert.deepEqual(zoom(dragged, { factor: 0.1 }), start);
 });
