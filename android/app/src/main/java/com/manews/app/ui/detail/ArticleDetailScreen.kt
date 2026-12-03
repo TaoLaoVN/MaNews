@@ -1,6 +1,9 @@
 package com.manews.app.ui.detail
 
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.speech.tts.TextToSpeech
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,6 +12,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.ElectricBolt
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.IosShare
@@ -31,6 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.compose.AsyncImage
 import com.manews.app.data.local.ArticleLangMode
 import com.manews.app.data.local.HighlightEntity
@@ -48,6 +55,7 @@ import com.manews.app.ui.common.hasGeminiTranslation
 import com.manews.app.ui.common.isForeign
 import com.manews.app.ui.common.pair
 import com.manews.app.ui.common.shown
+import com.manews.app.ui.common.speechSegments
 import com.manews.app.ui.common.takeawayPairs
 import com.manews.app.ui.common.titlePair
 import androidx.compose.foundation.BorderStroke
@@ -73,7 +81,27 @@ fun ArticleDetailScreen(
     val articleWithHighlights = uiState.articleWithHighlights
     val article = articleWithHighlights?.article
 
+    // Read aloud: stops when the reader leaves the article, backgrounds the app or switches language
+    val speaker = remember { ArticleSpeaker(context.applicationContext) }
+    val isSpeaking by speaker.isSpeaking.collectAsState()
+    val speechNotice by speaker.notice.collectAsState()
+    val snackbarHost = remember { SnackbarHostState() }
+    DisposableEffect(speaker) { onDispose { speaker.shutdown() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { speaker.stop() }
+    LaunchedEffect(langMode) { speaker.stop() }
+    LaunchedEffect(speechNotice) {
+        val notice = speechNotice ?: return@LaunchedEffect
+        val result = snackbarHost.showSnackbar(
+            message = notice.message,
+            actionLabel = if (notice.offerVoiceInstall) "Cài giọng đọc" else null,
+            duration = SnackbarDuration.Long
+        )
+        if (result == SnackbarResult.ActionPerformed) openVoiceSettings(context)
+        speaker.consumeNotice()
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHost) },
         topBar = {
             Column {
             TopAppBar(
@@ -141,11 +169,39 @@ fun ArticleDetailScreen(
                     shadowElevation = 8.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedIconButton(
+                            onClick = {
+                                if (isSpeaking) {
+                                    speaker.stop()
+                                } else {
+                                    speaker.play(
+                                        speechSegments(
+                                            article,
+                                            articleWithHighlights.highlights,
+                                            uiState.machineTranslations,
+                                            langMode
+                                        )
+                                    )
+                                }
+                            },
+                            modifier = Modifier.size(48.dp),
+                            shape = RoundedCornerShape(6.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                        ) {
+                            Icon(
+                                if (isSpeaking) Icons.Default.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = if (isSpeaking) "Dừng đọc" else "Nghe bài viết",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         Button(
                             onClick = { onOpenOriginal(article.url) },
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .weight(1f)
                                 .height(48.dp),
                             shape = RoundedCornerShape(6.dp),
                             colors = ButtonDefaults.buttonColors(
@@ -160,7 +216,9 @@ fun ArticleDetailScreen(
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
                                 letterSpacing = 0.5.sp,
-                                fontSize = 14.sp
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -476,6 +534,18 @@ fun ArticleDetailScreen(
                     Spacer(modifier = Modifier.height(40.dp))
                 }
             }
+        }
+    }
+}
+
+/** The engine's voice download screen, or the system text-to-speech settings when it has none. */
+private fun openVoiceSettings(context: Context) {
+    for (action in listOf(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA, "com.android.settings.TTS_SETTINGS")) {
+        try {
+            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (_: ActivityNotFoundException) {
+            // try the next screen
         }
     }
 }

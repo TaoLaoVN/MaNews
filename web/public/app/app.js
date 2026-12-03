@@ -9,6 +9,7 @@ import {
   safeUrl,
   withoutRemoved,
 } from "./core.js";
+import { createSpeaker, speechSegments } from "./speech.js";
 
 const API = "https://manews-api.mahung09-12.workers.dev";
 const PAGE_SIZE = 24;
@@ -299,6 +300,28 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove("show"), 2500);
 }
 
+// Nút Nghe của bài đang mở; bài được vẽ lại nhiều lần nên trạng thái nằm ở speaker, không ở nút.
+let listenButton = null;
+const speaker = createSpeaker({ onChange: paintListenButton, onNotice: showToast });
+
+function paintListenButton() {
+  if (!listenButton) return;
+  const playing = speaker.activeId === listenButton.dataset.article;
+  listenButton.textContent = playing ? "■ Dừng đọc" : "🔊 Nghe";
+  listenButton.setAttribute("aria-pressed", String(playing));
+}
+
+function listenControl(article) {
+  if (!speaker) return null;
+  listenButton = el("button", { type: "button", class: "chip", "data-article": article.id });
+  listenButton.addEventListener("click", () => {
+    if (speaker.activeId === article.id) speaker.stop();
+    else speaker.play(article.id, speechSegments(article));
+  });
+  paintListenButton();
+  return listenButton;
+}
+
 function paintArticle(article, offline) {
   const url = safeUrl(article.url);
   const isSaved = saved.some((a) => a.id === article.id);
@@ -325,6 +348,7 @@ function paintArticle(article, offline) {
           "div",
           { class: "toolbar" },
           el("a", { class: "chip", href: "#/", onclick: goBack }, "← Quay lại"),
+          listenControl(article),
           saveButton,
           url && el("button", { type: "button", class: "chip", onclick: () => share(article, url) }, "Chia sẻ"),
         ),
@@ -402,7 +426,10 @@ async function showArticle(id, token) {
     }
     if (token === renderToken) paintArticle(article, false);
   } catch (error) {
-    if (error.status === 404) applyRemoved([id]);
+    if (error.status === 404) {
+      applyRemoved([id]);
+      if (speaker?.activeId === id) speaker.stop();
+    }
     if (token !== renderToken) return;
     if (local && error.status !== 404) paintArticle(local, true);
     else
@@ -429,6 +456,8 @@ function paintNav() {
 async function render() {
   const token = ++renderToken;
   route = parseRoute(location.hash);
+  // Rời bài đang đọc thì ngừng đọc
+  if (speaker?.activeId && !(route.view === "article" && route.id === speaker.activeId)) speaker.stop();
   document.title = "MaNews — Đọc tin trọng tâm trong 30 giây";
   document.body.dataset.view = route.view;
   paintNav();
@@ -437,6 +466,8 @@ async function render() {
   else await showFeed(route.category, token);
   if (token === renderToken) paintNav();
 }
+
+window.addEventListener("pagehide", () => speaker?.stop());
 
 window.addEventListener("hashchange", async (event) => {
   const from = new URL(event.oldURL).hash;
