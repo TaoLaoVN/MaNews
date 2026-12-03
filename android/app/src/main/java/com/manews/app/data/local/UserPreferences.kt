@@ -36,9 +36,9 @@ enum class ReadCardStyle(val title: String, val tip: String) {
 
 /** Read-aloud speed. */
 enum class SpeechRate(val title: String, val rate: Float) {
-    SLOW("Chậm", 0.8f),
-    NORMAL("Thường", 1.0f),
-    FAST("Nhanh", 1.3f)
+    SLOW("x0.5", 0.5f),
+    NORMAL("x1", 1.0f),
+    FAST("x2", 2.0f)
 }
 
 /** How English (international) articles are shown. */

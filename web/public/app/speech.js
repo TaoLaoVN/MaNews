@@ -7,9 +7,9 @@ const LANG_TAGS = { vi: "vi-VN", en: "en-US", ru: "ru-RU" };
 const LANG_NAMES = { vi: "tiếng Việt", en: "tiếng Anh", ru: "tiếng Nga" };
 const MAX_CHUNK = 200;
 export const SPEECH_RATES = [
-  ["cham", "Chậm", 0.8],
-  ["thuong", "Thường", 1],
-  ["nhanh", "Nhanh", 1.3],
+  ["cham", "x0.5", 0.5],
+  ["thuong", "x1", 1],
+  ["nhanh", "x2", 2],
 ];
 
 // Chuẩn hoá chữ tiếng Việt trước khi đọc (không đổi chữ hiển thị). Chỉ nhận trường hợp chắc chắn;

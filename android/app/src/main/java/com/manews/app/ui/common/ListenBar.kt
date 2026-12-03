@@ -18,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.manews.app.data.local.SpeechRate
@@ -69,25 +71,26 @@ fun ListenBar(listener: ArticleListener, preferences: UserPreferences, onOpenArt
                 IconButton(onClick = { listener.next() }, enabled = state.hasNext) {
                     Icon(Icons.Default.SkipNext, contentDescription = "Bài tiếp")
                 }
+                // Speed sits with the playback buttons; the auto-advance switch keeps to the right edge
+                AssistChip(
+                    onClick = { preferences.setSpeechRate(SpeechRate.entries[(rate.ordinal + 1) % SpeechRate.entries.size]) },
+                    label = { Text(rate.title) },
+                    modifier = Modifier.semantics { contentDescription = "Tốc độ đọc ${rate.title}. Chạm để đổi" }
+                )
                 Spacer(modifier = Modifier.weight(1f))
                 FilterChip(
                     selected = continuous,
                     onClick = { preferences.setContinuousListen(!continuous) },
-                    label = { Text("Liên tục") }
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                AssistChip(
-                    onClick = { preferences.setSpeechRate(SpeechRate.entries[(rate.ordinal + 1) % SpeechRate.entries.size]) },
-                    label = { Text("Tốc độ: ${rate.title}") }
+                    label = { Text("Tự chuyển bài") }
                 )
             }
         }
     }
 }
 
-/** The engine's voice download screen, or the system text-to-speech settings when it has none. */
+/** The system text-to-speech settings (engine and voices), or the engine's voice download screen. */
 fun openVoiceSettings(context: Context) {
-    for (action in listOf(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA, "com.android.settings.TTS_SETTINGS")) {
+    for (action in listOf("com.android.settings.TTS_SETTINGS", TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) {
         try {
             context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
@@ -107,7 +110,7 @@ fun ListenNotices(listener: ArticleListener, modifier: Modifier = Modifier) {
         val current = notice ?: return@LaunchedEffect
         val result = host.showSnackbar(
             message = current.message,
-            actionLabel = if (current.offerVoiceInstall) "Cài giọng đọc" else null,
+            actionLabel = if (current.offerVoiceInstall) "Cài đặt giọng đọc" else null,
             duration = SnackbarDuration.Long
         )
         if (result == SnackbarResult.ActionPerformed) openVoiceSettings(context)

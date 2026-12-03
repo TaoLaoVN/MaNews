@@ -332,7 +332,8 @@ function paintListenButton() {
   listenButton.setAttribute("aria-pressed", String(playing));
   // Nút tốc độ chỉ hiện khi đang đọc
   rateButton.hidden = !playing;
-  rateButton.textContent = `Tốc độ: ${speechRate[1]}`;
+  rateButton.textContent = speechRate[1];
+  rateButton.setAttribute("aria-label", `Tốc độ đọc ${speechRate[1]}. Bấm để đổi`);
   nextButton.hidden = !playing || !nextInList(browsing, listenButton.dataset.article);
   continuousButton.setAttribute("aria-pressed", String(continuous));
 }
@@ -368,7 +369,7 @@ function listenControl(article) {
   });
   rateButton = el("button", { type: "button", class: "chip", onclick: nextRate });
   nextButton = el("button", { type: "button", class: "chip", onclick: () => readNext(article.id) }, "⏭ Bài tiếp");
-  continuousButton = el("button", { type: "button", class: "chip", onclick: toggleContinuous }, "Nghe liên tục");
+  continuousButton = el("button", { type: "button", class: "chip", onclick: toggleContinuous }, "Tự chuyển bài");
   paintListenButton();
   return [listenButton, nextButton, continuousButton, rateButton];
 }

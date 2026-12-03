@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import com.manews.app.ui.common.SpeechSegment
 import com.manews.app.ui.common.speechLangName
 import java.util.Locale
@@ -30,6 +31,12 @@ class ArticleSpeaker(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var engine: TextToSpeech? = null
     private var engineReady = false
+
+    /** Package of the engine in use; null = the one chosen in the system settings. */
+    private var engineName: String? = null
+
+    /** Other engines already looked at for the current reading. */
+    private val triedEngines = mutableSetOf<String>()
     private var pending: List<SpeechSegment> = emptyList()
     private var pendingGap = false
     private var queued: List<SpeechSegment> = emptyList()
@@ -49,6 +56,7 @@ class ArticleSpeaker(
         }
         pending = segments
         pendingGap = leadingGap
+        triedEngines.clear()
         if (engineReady) speakPending() else if (engine == null) startEngine()
     }
 
@@ -73,6 +81,11 @@ class ArticleSpeaker(
 
     fun shutdown() {
         stop()
+        dropEngine()
+        engineName = null
+    }
+
+    private fun dropEngine() {
         engine?.shutdown()
         engine = null
         engineReady = false
@@ -80,10 +93,11 @@ class ArticleSpeaker(
 
     private fun startEngine() {
         var created: TextToSpeech? = null
-        created = TextToSpeech(context) { status ->
+        val onInit = TextToSpeech.OnInitListener { status ->
             // Posted: with no engine installed this runs inside the constructor, before `created` is assigned
             mainHandler.post { onEngineInit(created, status) }
         }
+        created = engineName?.let { TextToSpeech(context, onInit, it) } ?: TextToSpeech(context, onInit)
         engine = created
     }
 
@@ -91,8 +105,13 @@ class ArticleSpeaker(
         val current = engine
         if (current == null || current !== initialized) return // shut down in the meantime
         if (status != TextToSpeech.SUCCESS) {
-            current.shutdown()
-            engine = null
+            dropEngine()
+            if (engineName != null) {
+                // An alternative engine that does not start: back to the system's one, which tries the next
+                engineName = null
+                if (pending.isNotEmpty()) startEngine()
+                return
+            }
             fail(SpeechNotice("Máy chưa có bộ đọc văn bản (text-to-speech).", offerVoiceInstall = true))
             return
         }
@@ -110,18 +129,24 @@ class ArticleSpeaker(
     private fun speakPending() {
         val tts = engine ?: return
         val segments = pending
-        pending = emptyList()
+        val languages = segments.map { it.lang }.distinct()
+        val missing = languages.filter { !canSpeak(tts, it) }
 
-        val missing = segments.map { it.lang }.distinct()
-            .filter { tts.isLanguageAvailable(localeFor(it)) < TextToSpeech.LANG_AVAILABLE }
+        // The system's engine may lack a language that another installed engine has: look there first.
+        // Vietnamese matters most here, then whatever comes first.
+        val wanted = if ("vi" in languages) "vi" else languages.firstOrNull()
+        if (wanted != null && wanted in missing && switchEngine(tts)) return
+
+        pending = emptyList()
         val readable = segments.filter { it.lang !in missing }
         if (missing.isNotEmpty()) {
             val names = missing.joinToString(", ") { speechLangName(it) }
+            val reader = engineLabel(tts)
             if (readable.isEmpty()) {
-                fail(SpeechNotice("Máy chưa có giọng đọc $names.", offerVoiceInstall = true))
+                fail(SpeechNotice("Bộ đọc $reader chưa có giọng $names.", offerVoiceInstall = true))
                 return
             }
-            onWarning(SpeechNotice("Bỏ qua đoạn $names vì máy chưa có giọng đọc.", offerVoiceInstall = true))
+            onWarning(SpeechNotice("Bỏ qua đoạn $names vì bộ đọc $reader chưa có giọng.", offerVoiceInstall = true))
         }
 
         queued = readable
@@ -129,7 +154,7 @@ class ArticleSpeaker(
         tts.setSpeechRate(rate)
         if (pendingGap) tts.playSilentUtterance(GAP_MILLIS, TextToSpeech.QUEUE_ADD, "gap")
         readable.forEachIndexed { index, segment ->
-            tts.language = localeFor(segment.lang) // applies to the utterances queued after it
+            selectLanguage(tts, segment.lang) // applies to the utterances queued after it
             if (tts.speak(segment.text, TextToSpeech.QUEUE_ADD, null, "$session:$index") != TextToSpeech.SUCCESS) {
                 fail(READ_FAILED)
                 return
@@ -163,6 +188,47 @@ class ArticleSpeaker(
         stop()
         onFailed(notice)
     }
+
+    /**
+     * Moves on to another installed engine, keeping [pending]. When none is left, goes back to the system's
+     * engine once so that the message names it; returns false when the current engine has to do.
+     */
+    private fun switchEngine(tts: TextToSpeech): Boolean {
+        val installed = runCatching { tts.engines.map { it.name } }.getOrDefault(emptyList())
+        val current = engineName ?: tts.defaultEngine
+        current?.let { triedEngines.add(it) }
+        val next = alternativeEngines(installed, current, triedEngines).firstOrNull()
+        if (next == null && engineName == null) return false
+        next?.let { triedEngines.add(it) } // also if it fails to start
+        dropEngine()
+        engineName = next
+        startEngine()
+        return true
+    }
+
+    private fun engineLabel(tts: TextToSpeech): String = runCatching {
+        val current = engineName ?: tts.defaultEngine
+        tts.engines.firstOrNull { it.name == current }?.label
+    }.getOrNull() ?: "của máy"
+
+    /** Some engines only answer to the bare language, or only through their voice list. */
+    private fun canSpeak(tts: TextToSpeech, lang: String): Boolean =
+        localesFor(lang).any { runCatching { tts.isLanguageAvailable(it) }.getOrDefault(-2) >= TextToSpeech.LANG_AVAILABLE } ||
+            installedVoice(tts, lang) != null
+
+    private fun installedVoice(tts: TextToSpeech, lang: String): Voice? = runCatching {
+        tts.voices.orEmpty()
+            .filter { isSameLanguage(it.locale.language, lang) }
+            .filter { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty() }
+            .minByOrNull { if (it.isNetworkConnectionRequired) 1 else 0 }
+    }.getOrNull()
+
+    private fun selectLanguage(tts: TextToSpeech, lang: String) {
+        if (localesFor(lang).any { tts.setLanguage(it) >= TextToSpeech.LANG_AVAILABLE }) return
+        installedVoice(tts, lang)?.let { tts.voice = it }
+    }
+
+    private fun localesFor(lang: String): List<Locale> = listOf(localeFor(lang), Locale(lang))
 
     private fun localeFor(lang: String): Locale = when (lang) {
         "en" -> Locale.US
