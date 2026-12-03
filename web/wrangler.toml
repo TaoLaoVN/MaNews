@@ -1,0 +1,16 @@
+# Bản web: https://manews.mahung.space/app
+# Worker chỉ phục vụ file tĩnh. Hai route dưới đứng trước trang giới thiệu (Worker maspace)
+# trên cùng tên miền, nên phần còn lại của manews.mahung.space không đổi.
+# Cần custom domain manews.mahung.space đã khai báo trong wrangler.jsonc của MaSpace.
+name = "manews-web"
+compatibility_date = "2026-01-01"
+workers_dev = false
+preview_urls = false
+
+routes = [
+  { pattern = "manews.mahung.space/app", zone_name = "mahung.space" },
+  { pattern = "manews.mahung.space/app/*", zone_name = "mahung.space" },
+]
+
+[assets]
+directory = "./public"

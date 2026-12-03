@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
+    <title>MaNews — Đọc tin trọng tâm trong 30 giây</title>
+    <meta name="description" content="Đọc tin đa nguồn trong 30 giây: ý chính, số liệu, trích dẫn và liên kết tới bài gốc." />
+    <link rel="icon" href="/app/logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/app/styles.css" />
+    <script src="/app/theme.js"></script>
+    <script type="module" src="/app/app.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="bar wrap">
+        <a class="brand" href="#/"><img src="/app/logo.svg" alt="" width="34" height="34" /><span>MaNews</span></a>
+        <input id="search" type="search" placeholder="Tìm trong tin đã tải…" aria-label="Tìm tin" autocomplete="off" enterkeyhint="search" />
+        <div class="tools">
+          <button id="text-size" type="button" class="icon">Aa</button>
+          <button id="theme" type="button" class="icon" aria-label="Đổi giao diện sáng / tối" title="Sáng / Tối">◐</button>
+        </div>
+      </div>
+      <nav id="categories" class="tabs wrap" aria-label="Chuyên mục"></nav>
+    </header>
+    <main id="view" class="wrap">
+      <noscript>Trang này cần JavaScript để tải tin.</noscript>
+    </main>
+    <footer class="wrap">
+      <p>Bản quyền bài viết thuộc về các tòa soạn. MaNews chỉ hiển thị vài ý chính và luôn dẫn tới bài gốc.</p>
+      <p>
+        <a href="https://manews.mahung.space/">Giới thiệu &amp; ứng dụng Android</a> ·
+        <a href="https://manews.mahung.space/privacy">Quyền riêng tư</a> ·
+        <a href="https://manews.mahung.space/terms">Điều khoản</a>
+      </p>
+    </footer>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

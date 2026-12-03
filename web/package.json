@@ -1,0 +1,10 @@
+{
+  "name": "manews-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npx wrangler dev --port 8797",
+    "test": "node --test test/core.test.mjs",
+    "deploy": "npm test && npx wrangler deploy"
+  }
+}

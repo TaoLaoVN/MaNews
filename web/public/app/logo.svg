@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">MaNews</title>
+  <desc id="desc">Biểu tượng MaNews: Ứng dụng đọc báo thông minh tóm tắt 30 giây</desc>
+  <defs>
+    <clipPath id="clip"><rect width="512" height="512" rx="112"/></clipPath>
+    <linearGradient id="bg" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E53935"/>
+      <stop offset="1" stop-color="#B71C1C"/>
+    </linearGradient>
+    <linearGradient id="card" x1="120" y1="90" x2="390" y2="420" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#F1F5F9"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g clip-path="url(#clip)">
+    <circle cx="430" cy="80" r="80" fill="#FFFFFF" opacity=".12"/>
+    <circle cx="60" cy="450" r="100" fill="#000000" opacity=".2"/>
+  </g>
+  <!-- News Card Base -->
+  <rect x="112" y="92" width="288" height="328" rx="28" fill="url(#card)" filter="drop-shadow(0 12px 24px rgba(0,0,0,0.25))"/>
+  <!-- App Initial "M" -->
+  <path d="M152 170 h28 l34 52 34 -52 h28 v84 h-22 v-50 l-28 42 h-24 l-28 -42 v50 h-22 z" fill="#D32F2F"/>
+  <!-- 30s Spark / Lightning Badge -->
+  <path d="M330 160 L290 220 L320 220 L300 265 L355 205 L325 205 Z" fill="#FFA000"/>
+  <!-- Takeaway lines -->
+  <rect x="152" y="284" width="208" height="16" rx="8" fill="#D32F2F"/>
+  <rect x="152" y="318" width="208" height="14" rx="7" fill="#64748B"/>
+  <rect x="152" y="348" width="144" height="14" rx="7" fill="#94A3B8"/>
+</svg>
