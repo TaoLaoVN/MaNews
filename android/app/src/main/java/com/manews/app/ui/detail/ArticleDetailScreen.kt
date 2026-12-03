@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import coil.compose.AsyncImage
 import com.manews.app.data.local.ArticleLangMode
 import com.manews.app.data.local.HighlightEntity
+import com.manews.app.data.local.SpeechRate
 import com.manews.app.ui.common.ArticleSkeleton
 import com.manews.app.ui.common.ChromeCustomTabHelper
 import com.manews.app.ui.common.ImpactBadge
@@ -85,7 +86,9 @@ fun ArticleDetailScreen(
     val speaker = remember { ArticleSpeaker(context.applicationContext) }
     val isSpeaking by speaker.isSpeaking.collectAsState()
     val speechNotice by speaker.notice.collectAsState()
+    val speechRate by preferences.speechRate.collectAsState()
     val snackbarHost = remember { SnackbarHostState() }
+    LaunchedEffect(speechRate) { speaker.setRate(speechRate.rate) }
     DisposableEffect(speaker) { onDispose { speaker.shutdown() } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { speaker.stop() }
     LaunchedEffect(langMode) { speaker.stop() }
@@ -169,6 +172,10 @@ fun ArticleDetailScreen(
                     shadowElevation = 8.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    Column {
+                    if (isSpeaking) {
+                        SpeechRateRow(selected = speechRate, onSelected = { preferences.setSpeechRate(it) })
+                    }
                     Row(
                         modifier = Modifier.padding(16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -221,6 +228,7 @@ fun ArticleDetailScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
                     }
                 }
             }
@@ -534,6 +542,26 @@ fun ArticleDetailScreen(
                     Spacer(modifier = Modifier.height(40.dp))
                 }
             }
+        }
+    }
+}
+
+/** Speed choice, shown above the bottom bar while an article is being read. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SpeechRateRow(selected: SpeechRate, onSelected: (SpeechRate) -> Unit) {
+    Row(
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "Tốc độ đọc",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        SpeechRate.entries.forEach { rate ->
+            FilterChip(selected = rate == selected, onClick = { onSelected(rate) }, label = { Text(rate.title) })
         }
     }
 }

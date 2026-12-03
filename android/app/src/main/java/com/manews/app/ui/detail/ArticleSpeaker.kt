@@ -39,6 +39,9 @@ class ArticleSpeaker(private val context: Context) {
     private var engine: TextToSpeech? = null
     private var engineReady = false
     private var pending: List<SpeechSegment> = emptyList()
+    private var queued: List<SpeechSegment> = emptyList()
+    private var position = 0
+    private var rate = 1f
 
     /** Bumped on every play/stop so callbacks of an earlier reading are ignored. */
     private var session = 0
@@ -52,9 +55,18 @@ class ArticleSpeaker(private val context: Context) {
         if (engineReady) speakPending() else if (engine == null) startEngine()
     }
 
+    /** Applies right away: a reading in progress restarts the current passage at the new speed. */
+    fun setRate(newRate: Float) {
+        if (newRate == rate) return
+        rate = newRate
+        if (queued.isNotEmpty()) play(queued.drop(position))
+    }
+
     fun stop() {
         session++
         pending = emptyList()
+        queued = emptyList()
+        position = 0
         lastUtteranceId = null
         engine?.stop()
         releaseFocus()
@@ -122,7 +134,9 @@ class ArticleSpeaker(private val context: Context) {
         @Suppress("DEPRECATION") // AudioFocusRequest needs API 26, minSdk is 24
         audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
 
+        queued = readable
         lastUtteranceId = "$session:${readable.lastIndex}"
+        tts.setSpeechRate(rate)
         readable.forEachIndexed { index, segment ->
             tts.language = localeFor(segment.lang) // applies to the utterances queued after it
             if (tts.speak(segment.text, TextToSpeech.QUEUE_ADD, null, "$session:$index") != TextToSpeech.SUCCESS) {
@@ -133,7 +147,11 @@ class ArticleSpeaker(private val context: Context) {
     }
 
     private val progressListener = object : UtteranceProgressListener() {
-        override fun onStart(utteranceId: String?) = Unit
+        override fun onStart(utteranceId: String?) {
+            mainHandler.post {
+                if (utteranceId?.startsWith("$session:") == true) position = utteranceId.substringAfter(':').toInt()
+            }
+        }
 
         override fun onDone(utteranceId: String?) {
             mainHandler.post { if (utteranceId != null && utteranceId == lastUtteranceId) stop() }

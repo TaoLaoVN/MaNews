@@ -104,6 +104,7 @@ main { min-height: 60vh; padding-block: 1.25rem 2rem; }
 .heading h1 { font-size: 1.5rem; }
 .switch, .toolbar, .badges { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .chip { display: inline-flex; align-items: center; min-height: 2.4rem; padding: 0.35rem 0.85rem; border-radius: 999px; font-size: 0.88rem; font-weight: 600; }
+.chip[hidden] { display: none; }
 .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .button { display: inline-flex; justify-content: center; align-items: center; min-height: 2.75rem; padding: 0.6rem 1.2rem; border-radius: 0.6rem; font-weight: 700; }
 .button.primary { width: 100%; background: var(--accent); border-color: var(--accent); color: var(--on-accent); text-align: center; }

@@ -34,6 +34,13 @@ enum class ReadCardStyle(val title: String, val tip: String) {
     )
 }
 
+/** Read-aloud speed. */
+enum class SpeechRate(val title: String, val rate: Float) {
+    SLOW("Chậm", 0.8f),
+    NORMAL("Thường", 1.0f),
+    FAST("Nhanh", 1.3f)
+}
+
 /** How English (international) articles are shown. */
 enum class ArticleLangMode(val title: String) {
     EN("EN"),
@@ -70,6 +77,16 @@ class UserPreferences(context: Context) {
     fun setReadCardStyle(style: ReadCardStyle) {
         prefs.edit().putString(KEY_READ_CARD_STYLE, style.name).apply()
         _readCardStyle.value = style
+    }
+
+    private val _speechRate = MutableStateFlow(
+        SpeechRate.entries.find { it.name == prefs.getString(KEY_SPEECH_RATE, null) } ?: SpeechRate.NORMAL
+    )
+    val speechRate: StateFlow<SpeechRate> = _speechRate.asStateFlow()
+
+    fun setSpeechRate(rate: SpeechRate) {
+        prefs.edit().putString(KEY_SPEECH_RATE, rate.name).apply()
+        _speechRate.value = rate
     }
 
     private val _langMode = MutableStateFlow(loadLangMode())
@@ -211,6 +228,7 @@ class UserPreferences(context: Context) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_FONT_SIZE = "font_size"
         private const val KEY_IS_GRID_VIEW = "is_grid_view"
+        private const val KEY_SPEECH_RATE = "speech_rate"
         private const val KEY_LANG_MODE = "article_lang_mode"
         private const val KEY_BOOKMARKS = "bookmark_article_ids"
         private const val KEY_DOCK_HINT_SEEN = "dock_hint_seen"

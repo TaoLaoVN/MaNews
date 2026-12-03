@@ -9,7 +9,7 @@ import {
   safeUrl,
   withoutRemoved,
 } from "./core.js";
-import { createSpeaker, speechSegments } from "./speech.js";
+import { createSpeaker, speechSegments, SPEECH_RATES } from "./speech.js";
 
 const API = "https://manews-api.mahung09-12.workers.dev";
 const PAGE_SIZE = 24;
@@ -303,12 +303,18 @@ function showToast(message) {
 // Nút Nghe của bài đang mở; bài được vẽ lại nhiều lần nên trạng thái nằm ở speaker, không ở nút.
 let listenButton = null;
 const speaker = createSpeaker({ onChange: paintListenButton, onNotice: showToast });
+let rateButton = null;
+let speechRate = SPEECH_RATES.find(([id]) => id === store.get("speechRate", "thuong")) ?? SPEECH_RATES[1];
+speaker?.setRate(speechRate[2]);
 
 function paintListenButton() {
   if (!listenButton) return;
   const playing = speaker.activeId === listenButton.dataset.article;
   listenButton.textContent = playing ? "■ Dừng đọc" : "🔊 Nghe";
   listenButton.setAttribute("aria-pressed", String(playing));
+  // Nút tốc độ chỉ hiện khi đang đọc
+  rateButton.hidden = !playing;
+  rateButton.textContent = `Tốc độ: ${speechRate[1]}`;
 }
 
 function listenControl(article) {
@@ -318,8 +324,16 @@ function listenControl(article) {
     if (speaker.activeId === article.id) speaker.stop();
     else speaker.play(article.id, speechSegments(article));
   });
+  rateButton = el("button", { type: "button", class: "chip", onclick: nextRate });
   paintListenButton();
-  return listenButton;
+  return [listenButton, rateButton];
+}
+
+function nextRate() {
+  speechRate = SPEECH_RATES[(SPEECH_RATES.indexOf(speechRate) + 1) % SPEECH_RATES.length];
+  store.set("speechRate", speechRate[0]);
+  speaker.setRate(speechRate[2]);
+  paintListenButton();
 }
 
 function paintArticle(article, offline) {
@@ -348,7 +362,7 @@ function paintArticle(article, offline) {
           "div",
           { class: "toolbar" },
           el("a", { class: "chip", href: "#/", onclick: goBack }, "← Quay lại"),
-          listenControl(article),
+          ...(listenControl(article) ?? []),
           saveButton,
           url && el("button", { type: "button", class: "chip", onclick: () => share(article, url) }, "Chia sẻ"),
         ),

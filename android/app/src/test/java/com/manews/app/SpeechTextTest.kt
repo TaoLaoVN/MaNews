@@ -4,6 +4,7 @@ import com.manews.app.data.local.ArticleEntity
 import com.manews.app.data.local.ArticleLangMode
 import com.manews.app.data.local.HighlightEntity
 import com.manews.app.ui.common.SpeechSegment
+import com.manews.app.ui.common.normalizeVietnameseForSpeech
 import com.manews.app.ui.common.speechSegments
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -34,6 +35,33 @@ class SpeechTextTest {
             ArticleLangMode.EN
         )
         assertEquals(listOf("Tiêu đề", "Ý một", "Điểm nhấn").map { SpeechSegment(it, "vi") }, segments)
+    }
+
+    @Test
+    fun vietnameseAbbreviationsAreSpelledOut() {
+        val cases = mapOf(
+            "UBND TP.HCM họp" to "Ủy ban nhân dân Thành phố Hồ Chí Minh họp",
+            "TP Đà Nẵng, TP. Huế và TPHCM" to "Thành phố Đà Nẵng, Thành phố Huế và Thành phố Hồ Chí Minh",
+            "Sở GD&ĐT, HLV của CLB" to "Sở Giáo dục và Đào tạo, huấn luyện viên của câu lạc bộ",
+            "Chạy 120 km/h trên 50m2, giá 3 USD" to "Chạy 120 ki lô mét trên giờ trên 50 mét vuông, giá 3 đô la Mỹ",
+            "Tại Km877+600" to "Tại ki lô mét 877 cộng 600"
+        )
+        cases.forEach { (written, spoken) -> assertEquals(spoken, normalizeVietnameseForSpeech(written)) }
+    }
+
+    @Test
+    fun datesAreReadOnlyAfterAWordOfTime() {
+        assertEquals("Sáng 3 tháng 12, ngày 5 tháng 1 năm 2027", normalizeVietnameseForSpeech("Sáng 3/12, ngày 05/01/2027"))
+        assertEquals("tháng 8 năm 2026", normalizeVietnameseForSpeech("tháng 8/2026"))
+        listOf("Tỷ số 3/1", "Có 3/4 số phiếu", "ngày 24/7/365", "MUBNDX", "TP là viết tắt", "nhà hát").forEach {
+            assertEquals(it, normalizeVietnameseForSpeech(it))
+        }
+    }
+
+    @Test
+    fun onlyVietnamesePassagesAreRewritten() {
+        val segments = speechSegments(article("CLB", lang = "en"), emptyList(), emptyMap(), ArticleLangMode.EN)
+        assertEquals(listOf(SpeechSegment("CLB", "en")), segments)
     }
 
     @Test

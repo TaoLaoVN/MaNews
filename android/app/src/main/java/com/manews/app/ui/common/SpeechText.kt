@@ -33,7 +33,7 @@ fun speechSegments(
             else -> SpeechSegment(pair.en, article.lang)
         }
     }
-        .map { it.copy(text = it.text.trim()) }
+        .map { it.copy(text = (if (it.lang == "vi") normalizeVietnameseForSpeech(it.text) else it.text).trim()) }
         .filter { it.text.isNotEmpty() }
 }
 

@@ -6,6 +6,61 @@ import { decodeEntities } from "./core.js";
 const LANG_TAGS = { vi: "vi-VN", en: "en-US", ru: "ru-RU" };
 const LANG_NAMES = { vi: "tiếng Việt", en: "tiếng Anh", ru: "tiếng Nga" };
 const MAX_CHUNK = 200;
+export const SPEECH_RATES = [
+  ["cham", "Chậm", 0.8],
+  ["thuong", "Thường", 1],
+  ["nhanh", "Nhanh", 1.3],
+];
+
+// Chuẩn hoá chữ tiếng Việt trước khi đọc (không đổi chữ hiển thị). Chỉ nhận trường hợp chắc chắn;
+// giữ khớp với android/.../ui/common/SpeechNormalizer.kt.
+const START = "(?<![\\p{L}\\p{N}])";
+const END = "(?![\\p{L}\\p{N}])";
+const ABBREVIATIONS = [
+  ["TP\\.?\\s?HCM", "Thành phố Hồ Chí Minh"],
+  ["TP(?:\\.\\s*|\\s+)(?=\\p{Lu})", "Thành phố ", ""],
+  ["UBND", "Ủy ban nhân dân"],
+  ["HĐND", "Hội đồng nhân dân"],
+  ["TAND", "Tòa án nhân dân"],
+  ["VKSND", "Viện kiểm sát nhân dân"],
+  ["ĐBQH", "đại biểu Quốc hội"],
+  ["GD(?:&|-| và )ĐT", "Giáo dục và Đào tạo"],
+  ["GTVT", "Giao thông Vận tải"],
+  ["THPT", "trung học phổ thông"],
+  ["THCS", "trung học cơ sở"],
+  ["BHXH", "bảo hiểm xã hội"],
+  ["BHYT", "bảo hiểm y tế"],
+  ["CSGT", "cảnh sát giao thông"],
+  ["TNGT", "tai nạn giao thông"],
+  ["PCCC", "phòng cháy chữa cháy"],
+  ["HLV", "huấn luyện viên"],
+  ["CLB", "câu lạc bộ"],
+  ["CĐV", "cổ động viên"],
+  ["ĐTQG", "đội tuyển quốc gia"],
+].map(([pattern, spoken, end = END]) => [new RegExp(`${START}(?:${pattern})${end}`, "gu"), spoken]);
+// Đơn vị chỉ được đọc rõ khi đứng ngay sau số.
+const UNITS = [
+  ["km/h", "ki lô mét trên giờ"],
+  ["km[2²]", "ki lô mét vuông"],
+  ["m[2²]", "mét vuông"],
+  ["m[3³]", "mét khối"],
+  ["ha", "héc ta"],
+  ["USD", "đô la Mỹ"],
+].map(([unit, spoken]) => [new RegExp(`(?<=\\d)\\s?(?:${unit})${END}`, "gu"), ` ${spoken}`]);
+const KILOMETRE_POST = new RegExp(`${START}[Kk][Mm]\\s?(\\d+)\\+(\\d+)`, "gu");
+// "3/12" chỉ là ngày khi đứng sau từ chỉ thời gian; chỗ khác có thể là tỷ số hay phân số.
+const DATE = new RegExp(`${START}([Nn]gày|[Ss]áng|[Tt]rưa|[Cc]hiều|[Tt]ối|[Đđ]êm)\\s(0?[1-9]|[12]\\d|3[01])/(0?[1-9]|1[0-2])(?:/(\\d{4}))?(?![\\p{N}/])`, "gu");
+const MONTH_AND_YEAR = new RegExp(`${START}([Tt]háng)\\s(0?[1-9]|1[0-2])/(\\d{4})(?![\\p{N}/])`, "gu");
+
+export function normalizeVietnamese(text) {
+  let spoken = text
+    .normalize("NFC")
+    .replace(DATE, (_, word, day, month, year) => `${word} ${Number(day)} tháng ${Number(month)}${year ? ` năm ${year}` : ""}`)
+    .replace(MONTH_AND_YEAR, (_, word, month, year) => `${word} ${Number(month)} năm ${year}`)
+    .replace(KILOMETRE_POST, "ki lô mét $1 cộng $2");
+  for (const [pattern, replacement] of [...ABBREVIATIONS, ...UNITS]) spoken = spoken.replace(pattern, replacement);
+  return spoken;
+}
 
 /**
  * Những gì người đọc nghe, theo thứ tự trên màn hình: tiêu đề, tóm tắt, điểm nhấn.
@@ -15,7 +70,8 @@ export function speechSegments(article) {
   const source = LANG_TAGS[article.lang] ? article.lang : "vi";
   const lang = source === "vi" || article.title_original ? "vi" : source;
   return [article.title, ...(article.takeaways ?? []), ...(article.highlights ?? []).map((h) => h.text)]
-    .map((line) => ({ text: decodeEntities(line).trim(), lang }))
+    .map((line) => decodeEntities(line))
+    .map((line) => ({ text: (lang === "vi" ? normalizeVietnamese(line) : line).trim(), lang }))
     .filter((segment) => segment.text);
 }
 
@@ -53,6 +109,9 @@ export function createSpeaker({ synth = globalThis.speechSynthesis, Utterance = 
   let activeId = null;
   let session = 0;
   let queue = []; // giữ tham chiếu, nếu không Chrome có thể thu hồi lượt đọc và không báo kết thúc
+  let parts = []; // các lượt đọc của bài hiện tại, để đọc tiếp khi đổi tốc độ
+  let position = 0;
+  let rate = 1;
 
   function setActive(id) {
     if (id === activeId) return;
@@ -63,6 +122,7 @@ export function createSpeaker({ synth = globalThis.speechSynthesis, Utterance = 
   function stop() {
     session++;
     queue = [];
+    parts = [];
     if (activeId !== null) synth.cancel();
     setActive(null);
   }
@@ -72,7 +132,7 @@ export function createSpeaker({ synth = globalThis.speechSynthesis, Utterance = 
     synth.cancel(); // bỏ hàng đợi còn sót lại, vd. từ lần tải trang trước
     const voices = synth.getVoices();
     const missing = new Set();
-    const mine = session;
+    const next = [];
     for (const { text, lang } of segments) {
       const voice = pickVoice(voices, lang);
       // Danh sách rỗng nghĩa là trình duyệt không cho biết: cứ đọc theo mã ngôn ngữ.
@@ -80,28 +140,50 @@ export function createSpeaker({ synth = globalThis.speechSynthesis, Utterance = 
         missing.add(LANG_NAMES[lang]);
         continue;
       }
-      for (const chunk of splitText(text)) {
-        const utterance = new Utterance(chunk);
-        utterance.lang = LANG_TAGS[lang];
-        if (voice) utterance.voice = voice;
-        utterance.onerror = (event) => {
-          if (mine !== session || event.error === "canceled" || event.error === "interrupted") return;
-          stop();
-          onNotice("Trình duyệt không đọc được bài này.");
-        };
-        queue.push(utterance);
-      }
+      for (const chunk of splitText(text)) next.push({ chunk, lang, voice });
     }
     if (missing.size) {
       const names = [...missing].join(", ");
-      onNotice(queue.length ? `Bỏ qua đoạn ${names} vì trình duyệt chưa có giọng đọc.` : `Trình duyệt này chưa có giọng đọc ${names}.`);
+      onNotice(next.length ? `Bỏ qua đoạn ${names} vì trình duyệt chưa có giọng đọc.` : `Trình duyệt này chưa có giọng đọc ${names}.`);
     }
-    if (!queue.length) return;
+    if (!next.length) return;
+    parts = next;
+    setActive(id);
+    speakFrom(0);
+  }
+
+  function speakFrom(start) {
+    const mine = session;
+    position = start;
+    queue = parts.slice(start).map(({ chunk, lang, voice }, offset) => {
+      const utterance = new Utterance(chunk);
+      utterance.lang = LANG_TAGS[lang];
+      utterance.rate = rate;
+      if (voice) utterance.voice = voice;
+      utterance.onstart = () => {
+        if (mine === session) position = start + offset;
+      };
+      utterance.onerror = (event) => {
+        if (mine !== session || event.error === "canceled" || event.error === "interrupted") return;
+        stop();
+        onNotice("Trình duyệt không đọc được bài này.");
+      };
+      return utterance;
+    });
     queue.at(-1).onend = () => {
       if (mine === session) stop();
     };
-    setActive(id);
     for (const utterance of queue) synth.speak(utterance);
+  }
+
+  /** Đang đọc thì đọc lại đoạn hiện tại với tốc độ mới. */
+  function setRate(value) {
+    if (value === rate) return;
+    rate = value;
+    if (activeId === null) return;
+    session++;
+    synth.cancel();
+    speakFrom(position);
   }
 
   return {
@@ -109,6 +191,7 @@ export function createSpeaker({ synth = globalThis.speechSynthesis, Utterance = 
       return activeId;
     },
     play,
+    setRate,
     stop,
   };
 }

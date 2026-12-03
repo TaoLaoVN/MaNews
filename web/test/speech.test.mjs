@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSpeaker, pickVoice, speechSegments, splitText } from "../public/app/speech.js";
+import { createSpeaker, normalizeVietnamese, pickVoice, speechSegments, splitText } from "../public/app/speech.js";
 
 test("đọc tiếng Việt khi bài đã dịch, tiếng gốc khi chưa", () => {
   const article = { lang: "en", title: "Tiêu đề &amp; hơn", title_original: "Title", takeaways: ["Ý một", " "], highlights: [{ text: "Điểm nhấn" }] };
@@ -10,6 +10,36 @@ test("đọc tiếng Việt khi bài đã dịch, tiếng gốc khi chưa", () =
     { text: "Điểm nhấn", lang: "vi" },
   ]);
   assert.deepEqual(speechSegments({ lang: "ru", title: "Заголовок" }), [{ text: "Заголовок", lang: "ru" }]);
+});
+
+test("đọc rõ viết tắt, đơn vị tiếng Việt", () => {
+  const cases = [
+    ["UBND TP.HCM họp", "Ủy ban nhân dân Thành phố Hồ Chí Minh họp"],
+    ["TP Đà Nẵng, TP. Huế và TPHCM", "Thành phố Đà Nẵng, Thành phố Huế và Thành phố Hồ Chí Minh"],
+    ["Sở GD&ĐT, HLV của CLB", "Sở Giáo dục và Đào tạo, huấn luyện viên của câu lạc bộ"],
+    ["Chạy 120 km/h trên 50m2, giá 3 USD", "Chạy 120 ki lô mét trên giờ trên 50 mét vuông, giá 3 đô la Mỹ"],
+    ["Tại Km877+600", "Tại ki lô mét 877 cộng 600"],
+    ["Sáng 3/12, ngày 05/01/2027", "Sáng 3 tháng 12, ngày 5 tháng 1 năm 2027"],
+    ["tháng 8/2026", "tháng 8 năm 2026"],
+  ];
+  for (const [written, spoken] of cases) assert.equal(normalizeVietnamese(written), spoken);
+  for (const same of ["Tỷ số 3/1", "Có 3/4 số phiếu", "ngày 24/7/365", "MUBNDX", "TP là viết tắt", "nhà hát"]) {
+    assert.equal(normalizeVietnamese(same), same);
+  }
+  assert.deepEqual(speechSegments({ lang: "en", title: "CLB" }), [{ text: "CLB", lang: "en" }]);
+});
+
+test("đổi tốc độ khi đang đọc thì đọc tiếp từ đoạn hiện tại", () => {
+  const synth = fakeSynth([{ lang: "vi-VN" }]);
+  const speaker = createSpeaker({ synth, Utterance, onChange: () => {}, onNotice: assert.fail });
+  speaker.play("a", [{ text: "Một", lang: "vi" }, { text: "Hai", lang: "vi" }]);
+  synth.spoken[1].onstart();
+  speaker.setRate(1.3);
+  assert.deepEqual(synth.spoken.slice(2).map((u) => [u.text, u.rate]), [["Hai", 1.3]]);
+  synth.spoken[1].onend();
+  assert.equal(speaker.activeId, "a");
+  synth.spoken[2].onend();
+  assert.equal(speaker.activeId, null);
 });
 
 test("cắt đoạn dài mà không mất chữ", () => {
