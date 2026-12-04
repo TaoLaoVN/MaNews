@@ -28,6 +28,8 @@ data class FeedUiState(
     val nextCursor: String? = null,
     val hasMore: Boolean = false,
     val errorMessage: String? = null,
+    /** See MaNewsApp.openedAt: when it changes, the list returns to the newest articles. */
+    val openedAt: Long = 0L,
     /** On-device EN -> VI translations (English text -> Vietnamese), for English articles Gemini hasn't translated yet. */
     val machineTranslations: Map<String, String> = emptyMap(),
     /** True when the on-device language pack could not be downloaded (needs internet once). */
@@ -36,10 +38,11 @@ data class FeedUiState(
 
 class FeedViewModel(
     private val repository: NewsRepository,
-    private val preferences: UserPreferences
+    private val preferences: UserPreferences,
+    openedAt: StateFlow<Long>
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(FeedUiState())
+    private val _uiState = MutableStateFlow(FeedUiState(openedAt = openedAt.value))
     val uiState: StateFlow<FeedUiState> = _uiState.asStateFlow()
 
     val langMode: StateFlow<ArticleLangMode> = preferences.langMode
@@ -66,6 +69,13 @@ class FeedViewModel(
     init {
         observeArticles()
         refresh()
+        // Reopened after a while in the background: fetch what is new
+        viewModelScope.launch {
+            openedAt.drop(1).collect { time ->
+                _uiState.update { it.copy(openedAt = time) }
+                refresh()
+            }
+        }
         // Switching language mode: translate on-device when Vietnamese is now wanted
         viewModelScope.launch {
             preferences.langMode.drop(1).collect { requestMachineTranslation() }
@@ -186,11 +196,12 @@ class FeedViewModel(
 
     class Factory(
         private val repository: NewsRepository,
-        private val preferences: UserPreferences
+        private val preferences: UserPreferences,
+        private val openedAt: StateFlow<Long>
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return FeedViewModel(repository, preferences) as T
+            return FeedViewModel(repository, preferences, openedAt) as T
         }
     }
 

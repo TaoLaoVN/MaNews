@@ -41,6 +41,17 @@ import com.manews.app.ui.theme.MaNewsTheme
 import com.manews.app.ui.web.WebViewScreen
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        (application as MaNewsApp).onForegrounded()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // A rotation or theme change restarts the activity without the user leaving
+        if (!isChangingConfigurations) (application as MaNewsApp).onBackgrounded()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -91,7 +102,7 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                     composable(Screen.Feed.route) {
                                         val feedViewModel: FeedViewModel = viewModel(
-                                            factory = FeedViewModel.Factory(repository, preferences)
+                                            factory = FeedViewModel.Factory(repository, preferences, app.openedAt)
                                         )
                                         FeedScreen(
                                             viewModel = feedViewModel,

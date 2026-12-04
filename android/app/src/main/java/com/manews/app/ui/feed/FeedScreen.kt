@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -142,8 +144,8 @@ fun FeedScreen(
     var atTop by remember { mutableStateOf(true) }
     var scrollActiveToTop by remember { mutableStateOf<(() -> Unit)?>(null) }
 
-    // Switching source or category: jump back to the newest articles
-    LaunchedEffect(uiState.selectedScope, uiState.selectedCategory) {
+    // Switching source or category, or reopening the app: bring the dock back
+    LaunchedEffect(uiState.selectedScope, uiState.selectedCategory, uiState.openedAt) {
         dockVisible = true
     }
 
@@ -276,6 +278,34 @@ fun FeedScreen(
 
                 val pageListState = rememberLazyListState()
                 val pageGridState = rememberLazyGridState()
+
+                // Opening the app shows the newest articles, even if the saved position was further down
+                var seenOpenedAt by rememberSaveable { mutableStateOf(uiState.openedAt) }
+                LaunchedEffect(uiState.openedAt) {
+                    if (seenOpenedAt != uiState.openedAt) {
+                        seenOpenedAt = uiState.openedAt
+                        pageListState.requestScrollToItem(0)
+                        pageGridState.requestScrollToItem(0)
+                    }
+                }
+
+                // A list keeps its first visible card in place when newer ones are inserted above it, which
+                // would leave them out of sight: if the user is at the top, stay at the top.
+                val firstId = pageVisibleArticles.firstOrNull()?.id
+                val previousFirstId = remember { arrayOf(firstId) }
+                SideEffect {
+                    if (previousFirstId[0] != firstId) {
+                        previousFirstId[0] = firstId
+                        // Read without observing: scrolling alone must not recompose the page
+                        Snapshot.withoutReadObservation {
+                            if (isGridView) {
+                                if (!pageGridState.canScrollBackward) pageGridState.requestScrollToItem(0)
+                            } else {
+                                if (!pageListState.canScrollBackward) pageListState.requestScrollToItem(0)
+                            }
+                        }
+                    }
+                }
 
                 if (pageIndex == pagerState.currentPage) {
                     LaunchedEffect(pageListState, pageGridState, isGridView) {

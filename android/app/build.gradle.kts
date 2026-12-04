@@ -16,8 +16,8 @@ android {
         applicationId = "com.manews.app"
         minSdk = 24
         targetSdk = 36 // Google Play: new apps and updates must target API 36 from 2026-08-31
-        versionCode = 5
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.3.1"
 
         // Folder holding MaNews-update.json and the APKs it may point to
         buildConfigField(
