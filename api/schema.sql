@@ -77,7 +77,11 @@ INSERT OR IGNORE INTO sources (id, name, url, rss_url, lang, is_active) VALUES
     ('dantri', 'Dân Trí', 'https://dantri.com.vn', 'https://dantri.com.vn/rss/thoi-su.rss', 'vi', 1),
     ('vietnamnet', 'VietnamNet', 'https://vietnamnet.vn', 'https://vietnamnet.vn/rss/thoi-su.rss', 'vi', 1),
     ('thanhnien', 'Thanh Niên', 'https://thanhnien.vn', 'https://thanhnien.vn/rss/thoi-su.rss', 'vi', 1),
+    ('genk', 'GenK', 'https://genk.vn', 'https://genk.vn/rss/ai.rss', 'vi', 1),
+    ('znews', 'Znews', 'https://znews.vn', 'https://znews.vn/rss/cong-nghe.rss', 'vi', 1),
     ('techcrunch', 'TechCrunch', 'https://techcrunch.com', 'https://techcrunch.com/feed/', 'en', 1),
+    ('theverge', 'The Verge', 'https://www.theverge.com', 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml', 'en', 1),
+    ('arstechnica', 'Ars Technica', 'https://arstechnica.com', 'https://arstechnica.com/ai/feed/', 'en', 1),
     ('bbc', 'BBC News', 'https://www.bbc.com/news', 'https://feeds.bbci.co.uk/news/world/rss.xml', 'en', 1),
     ('meduza', 'Meduza', 'https://meduza.io', 'https://meduza.io/rss/all', 'ru', 1),
     ('lenta', 'Lenta.ru', 'https://lenta.ru', 'https://lenta.ru/rss/news', 'ru', 1);

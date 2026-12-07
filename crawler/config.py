@@ -124,12 +124,45 @@ SOURCES = {
             "chuyen-la": "https://thanhnien.vn/rss/the-gioi/chuyen-la.rss",
         }
     },
+    # Vietnamese tech/AI sources: everything lands in "Công nghệ".
+    "genk": {
+        "id": "genk",
+        "name": "GenK",
+        "lang": "vi",
+        "feeds": {
+            "cong-nghe": "https://genk.vn/rss/ai.rss",
+        }
+    },
+    "znews": {
+        "id": "znews",
+        "name": "Znews",
+        "lang": "vi",
+        "feeds": {
+            "cong-nghe": "https://znews.vn/rss/cong-nghe.rss",
+        }
+    },
     "techcrunch": {
         "id": "techcrunch",
         "name": "TechCrunch",
         "lang": "en",
         "feeds": {
             "cong-nghe": "https://techcrunch.com/feed/",
+        }
+    },
+    "theverge": {
+        "id": "theverge",
+        "name": "The Verge",
+        "lang": "en",
+        "feeds": {
+            "cong-nghe": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
+        }
+    },
+    "arstechnica": {
+        "id": "arstechnica",
+        "name": "Ars Technica",
+        "lang": "en",
+        "feeds": {
+            "cong-nghe": "https://arstechnica.com/ai/feed/",
         }
     },
     "bbc": {
