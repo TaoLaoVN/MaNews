@@ -12,6 +12,8 @@ Cách app dùng nội dung (để đối chiếu với điều khoản): đọc 
 | :--- | :--- | :--- |
 | BBC News | **Cấm nếu không xin phép** (rõ ràng nhất) | Mọi "business use" của RSS cần xin phép và có thể mất phí; dùng nội dung cho AI hoặc phân tích bằng máy cần xin phép; không được sửa nội dung feed |
 | TechCrunch | **Cấm** với dịch, tóm lược, AI | Feed chỉ được hiển thị nguyên trạng kèm nguồn và liên kết; điều khoản cấm dịch và tạo tác phẩm phái sinh |
+| The Verge (Vox Media) | **Cấm** với cách dùng hiện tại (bổ sung 7/12/2026) | Cấm robot/scraper, cấm sao chép, tạo tác phẩm phái sinh hoặc dùng thương mại nếu chưa có văn bản cho phép; robots.txt không cấm bot thường |
+| Ars Technica (Condé Nast) | **Cấm** với cách dùng hiện tại (bổ sung 7/12/2026) | Chỉ cho dùng cá nhân phi thương mại; cấm crawl, scrape, dịch, tác phẩm phái sinh và mọi dùng cho AI nếu chưa có văn bản đồng ý; robots.txt đọc không được (CAPTCHA) |
 | Lenta.ru | **Cấm** với cách dùng hiện tại | Dịch là tác phẩm phái sinh; cấm bot thu thập tự động nếu chưa được phép; chỉ cho trích tối đa 300 ký tự |
 | Meduza | **Chưa rõ**, mặc định cần xin phép | Cấm đăng lại nếu chưa có phép, trừ bài phát hành theo CC BY (phải kiểm tra từng bài) |
 | VnExpress | **Chưa rõ** | RSS miễn phí cho cá nhân và tổ chức phi lợi nhuận; dùng thương mại cần văn bản đồng ý |
@@ -42,6 +44,24 @@ Trang đã đọc: `techcrunch.com/rss-terms-of-use/`, `techcrunch.com/terms-of-
 * robots.txt: cấm toàn bộ website với các bot AI (`anthropic-ai`, `ClaudeBot`, `GPTBot`, `CCBot`, `cohere-ai`, `Diffbot`, `Bytespider`... ); nhóm `*` chỉ chặn `/wp-admin/`, `/search/`... 
 
 Đối chiếu: hiển thị nguyên trạng có ghi nguồn thì phù hợp, nhưng **dịch và tóm lược thì bị cấm** nếu chưa được phép. **Khuyến nghị: tắt TechCrunch, hoặc xin phép.**
+
+### The Verge (`theverge.com/rss/ai-artificial-intelligence/index.xml`) — cấm với cách dùng hiện tại
+Kiểm tra ngày 7/12/2026. Trang đã đọc: `voxmedia.com/legal/terms-of-use` (Terms of Use của Vox Media, áp dụng cho The Verge, cập nhật và hiệu lực 6/7/2026), `theverge.com/robots.txt`. Không tìm thấy điều khoản RSS riêng.
+* Mục cấm: không dùng "robot, spider, rover, scraper" hay công cụ khai thác dữ liệu, kể cả thủ công, để theo dõi, lưu, trích xuất hay sao chép dữ liệu từ dịch vụ.
+* Nội dung "không được sao chép, sửa, tái bản, đăng lại, truyền hay phân phối" nếu chưa có văn bản cho phép của Vox Media; mục 15: cấm sao chép, tạo tác phẩm phái sinh, bán lại, phân phối hay **dùng thương mại** bất kỳ nội dung nào, trừ việc giữ và chia sẻ cho mục đích phi thương mại của chính mình.
+* robots.txt: chặn nhiều bot AI và bot thu thập (kể cả `anthropic-ai`), chỉ cho `/sp/`; cho phép `Amazonbot`, `Applebot`, `GPTBot`. Nhóm `*` (bao gồm crawler của MaNews) chỉ chặn `/admin`, `/login`, `/search`, `/account`, `/share`... , tức robots.txt **không cấm** lấy RSS và bài viết.
+
+Đối chiếu: robots.txt cho phép, nhưng điều khoản cấm robot, sao chép và tác phẩm phái sinh nên việc tải toàn văn, dịch và tóm lược bằng AI không có cơ sở. **Khuyến nghị: tắt The Verge, hoặc xin phép Vox Media.**
+
+### Ars Technica (`arstechnica.com/ai/feed/`) — cấm với cách dùng hiện tại
+Kiểm tra ngày 7/12/2026. Ars Technica thuộc Condé Nast. Trang `arstechnica.com/robots.txt` và `/terms-of-service/` bị chặn bằng CAPTCHA (HTTP 405), **không đọc được và không vượt qua**; điều khoản đọc từ `condenast.com/user-agreement` (User Agreement của Condé Nast, áp dụng cho các dịch vụ của họ; chưa xác nhận trực tiếp trên trang Ars Technica).
+* Dịch vụ chỉ cho "mục đích cá nhân, phi thương mại"; phần dùng cho phát triển, huấn luyện, tinh chỉnh hay grounding (kể cả RAG) mô hình AI không được coi là phi thương mại nếu chưa có văn bản đồng ý.
+* Cấm crawl, harvest, scrape, index, lưu hay đăng lại nội dung bằng cách tự động hoặc thủ công, trừ việc lập chỉ mục cho công cụ tìm kiếm, kể cả cho mục đích khai thác dữ liệu hoặc AI.
+* Cấm sao chép, sửa, **dịch**, tạo tác phẩm phái sinh từ nội dung.
+* Nội dung phát qua RSS chịu cùng điều khoản như mọi nội dung khác, chỉ dùng trong phạm vi được cho phép.
+* robots.txt: **chưa đọc được**.
+
+Đối chiếu: tải toàn văn, dịch và tóm lược bằng AI trong app có doanh thu hoặc phát hành công khai vi phạm các mục trên nếu chưa có phép. Việc feed bị WAF chặn bằng CAPTCHA cũng cho thấy họ hạn chế truy cập tự động; lần lấy feed bằng curl đã chạy được nhưng có thể bị chặn bất cứ lúc nào. **Khuyến nghị: tắt Ars Technica, hoặc xin phép Condé Nast.**
 
 ### Lenta.ru (`lenta.ru/rss/news/*`) — cấm với cách dùng hiện tại
 Trang đã đọc: `lenta.ru/legal/`, `lenta.ru/info/posts/terms_of_use/` (Điều kiện sử dụng, sửa đổi 1/7/2026), `lenta.ru/robots.txt`. (Không tìm thấy trang điều khoản RSS riêng.)
