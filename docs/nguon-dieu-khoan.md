@@ -72,7 +72,7 @@ Kiểm tra ngày 7/12/2026. Trang đã đọc: `info.arxiv.org/help/api/tou.html
 * Giới hạn tốc độ: với RSS, **không quá 1 yêu cầu mỗi 3 giây**, một kết nối mỗi lần, áp dụng cho toàn bộ máy của bạn. Cố vượt giới hạn có thể bị chặn.
 * robots.txt: `Crawl-delay: 15`, cho phép `/abs`, `/pdf`, `/html`, chặn `/e-print`, `/src`, `/find`...; ghi rõ "indiscriminate automated downloads are not permitted".
 
-Đối chiếu: dịch và hiển thị tóm tắt từ RSS là phù hợp (CC0). **Không nên tải toàn văn PDF hoặc trang bài để chấm điểm hay tạo câu chính**, vì phần đó chịu bản quyền; chỉ dùng tóm tắt trong feed và giãn cách tối thiểu 15 giây nếu có tải trang `/abs`. Hiện `fetcher.py` tải trang bài (`/abs/...`, chỉ chứa tóm tắt, không phải PDF) cho mọi nguồn và **không giãn cách 15 giây** cho arXiv, nên chưa tuân thủ `Crawl-delay` trong robots.txt; cần sửa hoặc chỉ dùng tóm tắt trong feed. Feed rỗng vào thứ Bảy và Chủ nhật.
+Đối chiếu: dịch và hiển thị tóm tắt từ RSS là phù hợp (CC0). **Không nên tải toàn văn PDF hoặc trang bài để chấm điểm hay tạo câu chính**, vì phần đó chịu bản quyền; chỉ dùng tóm tắt trong feed và giãn cách tối thiểu 15 giây nếu có tải trang `/abs`. Crawler đặt cờ `feed_only` cho arXiv: chỉ dùng tóm tắt trong RSS, **không tải trang bài hay PDF**, nên không vướng `Crawl-delay` của robots.txt. Feed rỗng vào thứ Bảy và Chủ nhật.
 
 ### Hugging Face blog (`huggingface.co/blog/feed.xml`) — chưa rõ
 Kiểm tra ngày 7/12/2026. Trang đã đọc: `huggingface.co/terms-of-service` (hiệu lực 15/9/2022), `huggingface.co/content-guidelines`, `huggingface.co/robots.txt`.

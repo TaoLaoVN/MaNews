@@ -47,6 +47,7 @@ def run_pipeline() -> int:
                         item["source_id"] = src_id
                         item["category_id"] = cat_id
                         item["lang"] = src_lang
+                        item["feed_only"] = bool(src_info.get("feed_only"))
                         raw_feed_items.append(item)
             except Exception as e:
                 print(f"[Pipeline ERROR] Feed {feed_url} error: {e}")
@@ -87,10 +88,14 @@ def run_pipeline() -> int:
 
     for idx, item in enumerate(new_items, 1):
         url = item["url"]
-        body, og_image = fetch_article(url)
-        if not item.get("thumbnail") and og_image:
-            item["thumbnail"] = og_image
-        time.sleep(0.5)  # Polite delay between requests
+        if item.get("feed_only"):
+            # Source whose terms/robots.txt only allow its feed metadata (e.g. arXiv): never request the article page.
+            body = item.get("feed_summary") or None
+        else:
+            body, og_image = fetch_article(url)
+            if not item.get("thumbnail") and og_image:
+                item["thumbnail"] = og_image
+            time.sleep(0.5)  # Polite delay between requests
 
         if not body or len(body) < 150:
             # Register ignored article in D1 with empty takeaways so check-urls skips it next time

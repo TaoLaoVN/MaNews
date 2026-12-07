@@ -106,6 +106,17 @@ def unescape_html(text: str, max_passes: int = 3) -> str:
     return text.strip()
 
 
+_ARXIV_PREFIX_RE = re.compile(r"^\s*arXiv:\S+\s+Announce Type:\s*\S+\s*Abstract:\s*", re.IGNORECASE)
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def clean_feed_summary(raw: str) -> str:
+    """Plain text of an RSS <description>, minus arXiv's "arXiv:ID Announce Type: new Abstract:" prefix."""
+    text = unescape_html(_TAG_RE.sub(" ", raw or ""))
+    text = _ARXIV_PREFIX_RE.sub("", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def fetch_feed_items(feed_url: str, max_items: int = 15, retries: int = 3) -> List[Dict]:
     """
     Fetches and parses an RSS feed URL via requests for reliable network & headers handling.
@@ -154,6 +165,7 @@ def fetch_feed_items(feed_url: str, max_items: int = 15, retries: int = 3) -> Li
             "title": title,
             "thumbnail": thumbnail,
             "published_at": published_at,
+            "feed_summary": clean_feed_summary(getattr(entry, "summary", "")),
         })
 
     return items

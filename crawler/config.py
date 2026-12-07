@@ -154,6 +154,7 @@ SOURCES = {
         "id": "arxiv",
         "name": "arXiv (cs.AI)",
         "lang": "en",
+        "feed_only": True,  # use the abstract from the RSS item; never fetch arxiv.org article pages
         "feeds": {
             "cong-nghe": "https://rss.arxiv.org/rss/cs.AI",
         }
