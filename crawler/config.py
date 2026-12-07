@@ -149,20 +149,21 @@ SOURCES = {
             "cong-nghe": "https://techcrunch.com/feed/",
         }
     },
-    "theverge": {
-        "id": "theverge",
-        "name": "The Verge",
+    # arXiv: metadata (title/abstract) is CC0; robots.txt asks for a 15 s crawl delay. Feed is empty on weekends.
+    "arxiv": {
+        "id": "arxiv",
+        "name": "arXiv (cs.AI)",
         "lang": "en",
         "feeds": {
-            "cong-nghe": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
+            "cong-nghe": "https://rss.arxiv.org/rss/cs.AI",
         }
     },
-    "arstechnica": {
-        "id": "arstechnica",
-        "name": "Ars Technica",
+    "huggingface": {
+        "id": "huggingface",
+        "name": "Hugging Face",
         "lang": "en",
         "feeds": {
-            "cong-nghe": "https://arstechnica.com/ai/feed/",
+            "cong-nghe": "https://huggingface.co/blog/feed.xml",
         }
     },
     "bbc": {

@@ -80,8 +80,8 @@ INSERT OR IGNORE INTO sources (id, name, url, rss_url, lang, is_active) VALUES
     ('genk', 'GenK', 'https://genk.vn', 'https://genk.vn/rss/ai.rss', 'vi', 1),
     ('znews', 'Znews', 'https://znews.vn', 'https://znews.vn/rss/cong-nghe.rss', 'vi', 1),
     ('techcrunch', 'TechCrunch', 'https://techcrunch.com', 'https://techcrunch.com/feed/', 'en', 1),
-    ('theverge', 'The Verge', 'https://www.theverge.com', 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml', 'en', 1),
-    ('arstechnica', 'Ars Technica', 'https://arstechnica.com', 'https://arstechnica.com/ai/feed/', 'en', 1),
+    ('arxiv', 'arXiv (cs.AI)', 'https://arxiv.org', 'https://rss.arxiv.org/rss/cs.AI', 'en', 1),
+    ('huggingface', 'Hugging Face', 'https://huggingface.co/blog', 'https://huggingface.co/blog/feed.xml', 'en', 1),
     ('bbc', 'BBC News', 'https://www.bbc.com/news', 'https://feeds.bbci.co.uk/news/world/rss.xml', 'en', 1),
     ('meduza', 'Meduza', 'https://meduza.io', 'https://meduza.io/rss/all', 'ru', 1),
     ('lenta', 'Lenta.ru', 'https://lenta.ru', 'https://lenta.ru/rss/news', 'ru', 1);
